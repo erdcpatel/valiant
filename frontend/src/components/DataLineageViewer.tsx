@@ -1,14 +1,10 @@
 import React from 'react';
-import { StepResult, StepLineage, StepContextDelta } from '../types';
+import { StepResult } from '../types';
 import {
   GitFork,
   ArrowRight,
-  Database,
   Layers,
-  Sparkles,
   Workflow,
-  CheckCircle2,
-  Clock,
   Compass,
 } from 'lucide-react';
 
@@ -20,7 +16,7 @@ interface DataLineageViewerProps {
 
 export const DataLineageViewer: React.FC<DataLineageViewerProps> = ({
   currentStep,
-  allSteps = [],
+  allSteps: _allSteps = [],
   onSelectStep,
 }) => {
   const lineage = currentStep.lineage;

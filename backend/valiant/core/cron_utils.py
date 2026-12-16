@@ -2,7 +2,7 @@
 Cron expression parsing, validation, and next execution calculation utilities.
 Supports standard 5-field cron syntax and friendly interval shortcuts.
 """
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 import re
 
@@ -67,7 +67,7 @@ def validate_cron_expression(expr: str) -> Tuple[bool, Optional[str]]:
 def compute_next_run_iso(expr: str, base_time: Optional[datetime] = None) -> str:
     """Compute the next execution timestamp as an ISO 8601 string."""
     expr = expr.strip()
-    base_time = base_time or datetime.utcnow()
+    base_time = base_time or datetime.now(timezone.utc)
 
     # Handle shortcuts
     if expr in SHORTCUT_INTERVALS:

@@ -2,8 +2,11 @@
 FastAPI router for managing scheduled cron triggers.
 """
 from typing import Dict, Any, List, Optional
-from fastapi import APIRouter, HTTPException, Header, Query
+from fastapi import APIRouter, HTTPException, Header, Query, Depends, Request
 from pydantic import BaseModel, Field
+
+from .auth import get_current_user
+from .runs import _enforce_prod_guardrail
 
 from ...core.scheduler import scheduler
 from ...core.cron_utils import validate_cron_expression, compute_next_run_iso, get_human_description
@@ -56,9 +59,12 @@ def get_all_schedules(
 @router.post("", response_model=Dict[str, Any])
 def create_new_schedule(
     payload: CreateScheduleRequest,
-    x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env")
+    request: Request,
+    x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env"),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     target_env = normalize_environment(payload.environment or x_valiant_env or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
 
     # Validate workflow exists
     if not registry.get(payload.workflow_name):
@@ -118,10 +124,13 @@ def get_single_schedule(
 def update_existing_schedule(
     schedule_id: str,
     payload: UpdateScheduleRequest,
+    request: Request,
     x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env"),
-    env: Optional[str] = Query(None)
+    env: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     target_env = normalize_environment(env or x_valiant_env or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
     existing = get_schedule(schedule_id, env=target_env)
     if not existing:
         raise HTTPException(status_code=404, detail="Schedule not found")
@@ -163,10 +172,13 @@ def update_existing_schedule(
 @router.post("/{schedule_id}/toggle", response_model=Dict[str, Any])
 def toggle_schedule(
     schedule_id: str,
+    request: Request,
     x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env"),
-    env: Optional[str] = Query(None)
+    env: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     target_env = normalize_environment(env or x_valiant_env or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
     existing = get_schedule(schedule_id, env=target_env)
     if not existing:
         raise HTTPException(status_code=404, detail="Schedule not found")
@@ -185,10 +197,13 @@ def toggle_schedule(
 @router.post("/{schedule_id}/run", response_model=Dict[str, Any])
 async def run_schedule_now(
     schedule_id: str,
+    request: Request,
     x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env"),
-    env: Optional[str] = Query(None)
+    env: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     target_env = normalize_environment(env or x_valiant_env or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
     existing = get_schedule(schedule_id, env=target_env)
     if not existing:
         raise HTTPException(status_code=404, detail="Schedule not found")
@@ -208,10 +223,13 @@ async def run_schedule_now(
 @router.delete("/{schedule_id}", response_model=Dict[str, Any])
 def delete_existing_schedule(
     schedule_id: str,
+    request: Request,
     x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env"),
-    env: Optional[str] = Query(None)
+    env: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     target_env = normalize_environment(env or x_valiant_env or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
     deleted = delete_schedule(schedule_id, env=target_env)
     if not deleted:
         raise HTTPException(status_code=404, detail="Schedule not found")

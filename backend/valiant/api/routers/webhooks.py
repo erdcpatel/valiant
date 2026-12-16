@@ -4,8 +4,12 @@ FastAPI router for inbound webhooks and webhook configuration management.
 import asyncio
 import logging
 from typing import Dict, Any, List, Optional
-from fastapi import APIRouter, HTTPException, Header, Query, Request, status
+from fastapi import APIRouter, HTTPException, Header, Query, Request, status, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
+
+from .auth import get_current_user
+from .runs import _enforce_prod_guardrail
 
 from ...core.registry import registry
 from ...core.runner import WorkflowRunner
@@ -23,6 +27,7 @@ from ...db.database import (
 
 logger = logging.getLogger("valiant.webhooks")
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
+_WEBHOOK_TASKS = set()
 
 
 class CreateWebhookRequest(BaseModel):
@@ -87,7 +92,9 @@ async def _dispatch_webhook_workflow(webhook: Dict[str, Any], payload: Dict[str,
         except Exception as e:
             logger.error("Error executing webhook run %s: %s", runner.run_id, e, exc_info=True)
 
-    asyncio.create_task(_run_task())
+    task = asyncio.create_task(_run_task())
+    _WEBHOOK_TASKS.add(task)
+    task.add_done_callback(_WEBHOOK_TASKS.discard)
     return runner.run_id
 
 
@@ -126,8 +133,13 @@ async def handle_inbound_webhook(
         body = await request.json()
     except Exception:
         body = {}
+    if not isinstance(body, dict):
+        body = {"_raw": body}
 
-    run_id = await _dispatch_webhook_workflow(hook, body)
+    try:
+        run_id = await _dispatch_webhook_workflow(hook, body)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
     return {
         "success": True,
@@ -156,9 +168,12 @@ def get_all_webhooks(
 @router.post("", response_model=Dict[str, Any])
 def create_new_webhook(
     payload: CreateWebhookRequest,
-    x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env")
+    request: Request,
+    x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env"),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     target_env = normalize_environment(payload.environment or x_valiant_env or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
 
     if not registry.get(payload.workflow_name):
         raise HTTPException(status_code=400, detail=f"Workflow '{payload.workflow_name}' not found")
@@ -172,7 +187,10 @@ def create_new_webhook(
         "parameter_mapping": payload.parameter_mapping,
     }
 
-    created = create_webhook(hook_data, env=target_env)
+    try:
+        created = create_webhook(hook_data, env=target_env)
+    except IntegrityError:
+        raise HTTPException(status_code=409, detail=f"Webhook token '{payload.token}' already exists in {target_env}")
     return {"success": True, "data": created}
 
 
@@ -193,10 +211,13 @@ def get_single_webhook(
 def update_existing_webhook(
     webhook_id: str,
     payload: UpdateWebhookRequest,
+    request: Request,
     x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env"),
-    env: Optional[str] = Query(None)
+    env: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     target_env = normalize_environment(env or x_valiant_env or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
     existing = get_webhook(webhook_id, env=target_env)
     if not existing:
         raise HTTPException(status_code=404, detail="Webhook not found")
@@ -222,10 +243,13 @@ def update_existing_webhook(
 @router.post("/config/{webhook_id}/toggle", response_model=Dict[str, Any])
 def toggle_webhook(
     webhook_id: str,
+    request: Request,
     x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env"),
-    env: Optional[str] = Query(None)
+    env: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     target_env = normalize_environment(env or x_valiant_env or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
     existing = get_webhook(webhook_id, env=target_env)
     if not existing:
         raise HTTPException(status_code=404, detail="Webhook not found")
@@ -238,11 +262,14 @@ def toggle_webhook(
 @router.post("/config/{webhook_id}/test", response_model=Dict[str, Any])
 async def test_webhook_ping(
     webhook_id: str,
+    request: Request,
     x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env"),
-    env: Optional[str] = Query(None)
+    env: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Dispatch a test ping trigger directly from the UI."""
     target_env = normalize_environment(env or x_valiant_env or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
     existing = get_webhook(webhook_id, env=target_env)
     if not existing:
         raise HTTPException(status_code=404, detail="Webhook not found")
@@ -266,10 +293,13 @@ async def test_webhook_ping(
 @router.delete("/config/{webhook_id}", response_model=Dict[str, Any])
 def delete_existing_webhook(
     webhook_id: str,
+    request: Request,
     x_valiant_env: Optional[str] = Header(None, alias="X-Valiant-Env"),
-    env: Optional[str] = Query(None)
+    env: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     target_env = normalize_environment(env or x_valiant_env or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
     deleted = delete_webhook(webhook_id, env=target_env)
     if not deleted:
         raise HTTPException(status_code=404, detail="Webhook not found")

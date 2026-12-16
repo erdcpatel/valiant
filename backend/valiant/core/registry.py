@@ -200,7 +200,7 @@ class WorkflowRegistry:
                     continue
 
                 is_default_file = is_package_template(file_path)
-                module_name = file_path.stem
+                module_name = f"valiant_discovered_{abs(hash(str(file_path.resolve())))}_{file_path.stem}"
                 try:
                     spec = importlib.util.spec_from_file_location(module_name, str(file_path))
                     if spec and spec.loader:

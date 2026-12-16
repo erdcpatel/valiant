@@ -11,13 +11,18 @@ import {
 
 const API_BASE = '/api';
 
-let _activeEnvironment: string = localStorage.getItem('valiant_env') || 'dev';
+let _activeEnvironment: string = 'dev';
+try {
+  _activeEnvironment = localStorage.getItem('valiant_env') || 'dev';
+} catch {
+  _activeEnvironment = 'dev';
+}
 
 export function setActiveApiEnvironment(env: string) {
   _activeEnvironment = env;
   try {
     localStorage.setItem('valiant_env', env);
-  } catch (e) {
+  } catch {
     // quiet localstorage failure
   }
 }
@@ -75,6 +80,7 @@ export async function logoutUser(): Promise<any> {
     headers: getEnvHeaders(),
     credentials: 'include',
   });
+  if (!res.ok) throw new Error('Logout failed');
   return res.json();
 }
 
@@ -89,7 +95,7 @@ export async function getWorkflows(): Promise<Record<string, WorkflowSchema>> {
 }
 
 export async function getWorkflow(id: string): Promise<WorkflowSchema> {
-  const res = await fetch(`${API_BASE}/workflows/${id}`, {
+  const res = await fetch(`${API_BASE}/workflows/${encodeURIComponent(id)}`, {
     headers: getEnvHeaders(),
     credentials: 'include',
   });
@@ -150,6 +156,7 @@ export async function triggerRun(
       async_mode: asyncMode,
       environment: targetEnv,
       profile: profile || targetEnv,
+      confirm_prod: targetEnv === 'prod',
     }),
     credentials: 'include',
   });
@@ -161,7 +168,7 @@ export async function triggerRun(
 }
 
 export async function cancelRun(runId: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/runs/${runId}/cancel`, {
+  const res = await fetch(`${API_BASE}/runs/${encodeURIComponent(runId)}/cancel`, {
     method: 'POST',
     headers: getEnvHeaders(),
     credentials: 'include',
@@ -189,7 +196,7 @@ export async function resumeRun(
   profile?: string
 ): Promise<{ success: boolean; run_id: string; parent_run_id: string; resumed_from_step: string; status: string }> {
   const targetEnv = environment || _activeEnvironment;
-  const res = await fetch(`${API_BASE}/runs/${runId}/resume`, {
+  const res = await fetch(`${API_BASE}/runs/${encodeURIComponent(runId)}/resume`, {
     method: 'POST',
     headers: getEnvHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
@@ -279,20 +286,33 @@ export async function clearAllRuns(env?: string): Promise<{ deleted_count: numbe
 
 export function subscribeToRunEvents(
   runId: string,
-  onEvent: (event: RunEvent) => void
+  onEvent: (event: RunEvent) => void,
+  onStatusChange?: (status: 'connected' | 'disconnected' | 'error') => void
 ): () => void {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const wsUrl = `${protocol}//${window.location.host}${API_BASE}/ws/runs/${runId}`;
+  const wsUrl = `${protocol}//${window.location.host}${API_BASE}/ws/runs/${encodeURIComponent(runId)}`;
 
   let ws: WebSocket | null = new WebSocket(wsUrl);
+
+  ws.onopen = () => {
+    onStatusChange?.('connected');
+  };
 
   ws.onmessage = (messageEvent) => {
     try {
       const data: RunEvent = JSON.parse(messageEvent.data);
       onEvent(data);
-    } catch (e) {
+    } catch {
       // ignore parse errors
     }
+  };
+
+  ws.onerror = () => {
+    onStatusChange?.('error');
+  };
+
+  ws.onclose = () => {
+    onStatusChange?.('disconnected');
   };
 
   const pingInterval = setInterval(() => {
@@ -366,7 +386,7 @@ export async function createSchedule(data: {
 }
 
 export async function toggleSchedule(scheduleId: string): Promise<ScheduleConfig> {
-  const res = await fetch(`${API_BASE}/schedules/${scheduleId}/toggle`, {
+  const res = await fetch(`${API_BASE}/schedules/${encodeURIComponent(scheduleId)}/toggle`, {
     method: 'PATCH',
     headers: getEnvHeaders(),
     credentials: 'include',
@@ -377,7 +397,7 @@ export async function toggleSchedule(scheduleId: string): Promise<ScheduleConfig
 }
 
 export async function runScheduleNow(scheduleId: string): Promise<{ run_id: string; status: string }> {
-  const res = await fetch(`${API_BASE}/schedules/${scheduleId}/run`, {
+  const res = await fetch(`${API_BASE}/schedules/${encodeURIComponent(scheduleId)}/run`, {
     method: 'POST',
     headers: getEnvHeaders(),
     credentials: 'include',
@@ -391,7 +411,7 @@ export async function runScheduleNow(scheduleId: string): Promise<{ run_id: stri
 }
 
 export async function deleteSchedule(scheduleId: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/schedules/${scheduleId}`, {
+  const res = await fetch(`${API_BASE}/schedules/${encodeURIComponent(scheduleId)}`, {
     method: 'DELETE',
     headers: getEnvHeaders(),
     credentials: 'include',
@@ -447,7 +467,7 @@ export async function createWebhook(data: {
 }
 
 export async function toggleWebhook(webhookId: string): Promise<WebhookConfig> {
-  const res = await fetch(`${API_BASE}/webhooks/${webhookId}/toggle`, {
+  const res = await fetch(`${API_BASE}/webhooks/${encodeURIComponent(webhookId)}/toggle`, {
     method: 'PATCH',
     headers: getEnvHeaders(),
     credentials: 'include',
@@ -458,7 +478,7 @@ export async function toggleWebhook(webhookId: string): Promise<WebhookConfig> {
 }
 
 export async function testWebhookPing(webhookId: string): Promise<{ run_id: string; status: string }> {
-  const res = await fetch(`${API_BASE}/webhooks/${webhookId}/test`, {
+  const res = await fetch(`${API_BASE}/webhooks/${encodeURIComponent(webhookId)}/test`, {
     method: 'POST',
     headers: getEnvHeaders(),
     credentials: 'include',
@@ -472,7 +492,7 @@ export async function testWebhookPing(webhookId: string): Promise<{ run_id: stri
 }
 
 export async function deleteWebhook(webhookId: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/webhooks/${webhookId}`, {
+  const res = await fetch(`${API_BASE}/webhooks/${encodeURIComponent(webhookId)}`, {
     method: 'DELETE',
     headers: getEnvHeaders(),
     credentials: 'include',

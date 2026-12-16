@@ -16,12 +16,24 @@ from pathlib import Path
 ARTIFACT_BASE_DIR = os.environ.get("VALIANT_ARTIFACT_DIR", ".valiant/artifacts")
 
 
+def _sanitize_path_segment(value: str, fallback: str = "unknown") -> str:
+    cleaned = re.sub(r"[^\w\-_.]", "_", (value or "").strip()).strip("._")
+    return cleaned or fallback
+
+
 def _get_artifact_path(env: str, run_id: str, step_name: str) -> Path:
-    sanitized_step = re.sub(r"[^\w\-_\.]", "_", step_name).strip("_")
-    env_clean = (env or "dev").lower()
-    folder = Path(ARTIFACT_BASE_DIR) / env_clean / run_id
+    base_dir = Path(ARTIFACT_BASE_DIR).resolve()
+    env_clean = _sanitize_path_segment((env or "dev").lower(), fallback="dev")
+    run_clean = _sanitize_path_segment(run_id, fallback="unknown_run")
+    sanitized_step = _sanitize_path_segment(step_name, fallback="step")
+    folder = (base_dir / env_clean / run_clean).resolve()
+    if not folder.is_relative_to(base_dir):
+        raise ValueError("Invalid artifact path")
     folder.mkdir(parents=True, exist_ok=True)
-    return folder / f"{sanitized_step}.parquet"
+    target = (folder / f"{sanitized_step}.parquet").resolve()
+    if not target.is_relative_to(folder):
+        raise ValueError("Invalid artifact filename")
+    return target
 
 
 get_tabular_artifact_path = _get_artifact_path

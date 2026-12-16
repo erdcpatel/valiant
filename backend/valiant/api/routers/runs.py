@@ -3,14 +3,14 @@ Runs API endpoints for launching, tracking, smart-resuming, and canceling workfl
 """
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request, Query, Response
 from pydantic import BaseModel, Field
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, Set
 import uuid
 import asyncio
 
 from ...core.registry import registry
 from ...core.runner import WorkflowRunner, _ACTIVE_RUNNERS
-from ...core.models import RunEvent, StepResult, StepStatus
-from ...core.environments import normalize_environment
+from ...core.models import RunEvent, StepResult, StepStatus, WorkflowResult, WorkflowStatus
+from ...core.environments import normalize_environment, DEFAULT_ENV_DEFINITIONS
 from ...core.comparator import compare_runs_data
 from ...db.database import (
     save_run_result,
@@ -23,9 +23,36 @@ from ...db.database import (
     update_step_approval
 )
 from .ws import ws_manager
-from .auth import get_current_user
+from .auth import get_current_user, AUTH_ENABLED
 
 router = APIRouter(prefix="/runs", tags=["Runs"])
+_BACKGROUND_TASKS: Set[asyncio.Task] = set()
+
+
+def _track_task(coro) -> asyncio.Task:
+    task = asyncio.create_task(coro)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+    return task
+
+
+def _enforce_prod_guardrail(target_env: str, confirm_prod: bool, request: Request, current_user: Dict[str, Any]) -> None:
+    """Enforce explicit operator authorization and confirmation for production environments."""
+    env_def = DEFAULT_ENV_DEFINITIONS.get(target_env)
+    is_prod = (env_def.is_prod if env_def else ("prod" in target_env))
+    if not is_prod:
+        return
+    if AUTH_ENABLED:
+        if not current_user.get("authenticated"):
+            raise HTTPException(status_code=401, detail="Authentication required for production operations")
+        if current_user.get("role") not in ("admin", "operator"):
+            raise HTTPException(status_code=403, detail="Operator or Admin role required for production operations")
+    header_confirm = request.headers.get("x-valiant-confirm-prod", "").lower() in ("1", "true", "yes")
+    if not (confirm_prod or header_confirm):
+        raise HTTPException(
+            status_code=400,
+            detail="Production guardrail: explicit confirmation (confirm_prod=true) is required"
+        )
 
 
 class ApproveStepRequest(BaseModel):
@@ -78,6 +105,7 @@ class TriggerRunRequest(BaseModel):
     triggered_by: Optional[str] = None
     environment: Optional[str] = None
     profile: Optional[str] = None
+    confirm_prod: bool = False
 
 
 class ResumeRunRequest(BaseModel):
@@ -87,6 +115,7 @@ class ResumeRunRequest(BaseModel):
     triggered_by: Optional[str] = None
     environment: Optional[str] = None
     profile: Optional[str] = None
+    confirm_prod: bool = False
 
 
 class CleanupRunsRequest(BaseModel):
@@ -102,6 +131,20 @@ async def _execute_and_persist(runner: WorkflowRunner, inputs: Dict[str, Any], t
         result = await runner.run(inputs)
         save_run_result(result, inputs, triggered_by=triggered_by, env=env)
         return result
+    except Exception as exc:
+        wf_name = getattr(runner.workflow, "workflow_id", runner.workflow.__class__.__name__)
+        failed_res = WorkflowResult(
+            workflow_name=wf_name,
+            run_id=run_id,
+            parent_run_id=runner.parent_run_id,
+            resumed_from_step=runner.resumed_from_step,
+            status=WorkflowStatus.FAILED,
+            success=False,
+            error=f"Unhandled runner failure: {exc}",
+            profile=runner.profile,
+        )
+        save_run_result(failed_res, inputs, triggered_by=triggered_by, env=env)
+        raise
     finally:
         _ACTIVE_RUNNERS.pop(run_id, None)
 
@@ -120,11 +163,15 @@ async def trigger_run(
         raise HTTPException(status_code=404, detail=f"Workflow '{payload.workflow_name}' not found")
 
     target_env = normalize_environment(payload.environment or request.headers.get("x-valiant-env"))
+    _enforce_prod_guardrail(target_env, payload.confirm_prod, request, current_user)
     target_profile = payload.profile or target_env
     run_id = payload.run_id or f"run_{uuid.uuid4().hex[:8]}"
 
-    # Determine actor (from auth cookie, bearer token, or payload override)
-    triggered_by = payload.triggered_by or current_user.get("username", "anonymous")
+    # Determine actor (authenticated identity takes precedence to prevent spoofing)
+    if current_user.get("authenticated"):
+        triggered_by = current_user.get("username", "anonymous")
+    else:
+        triggered_by = payload.triggered_by or "anonymous"
 
     async def on_event_handler(event: RunEvent):
         await ws_manager.broadcast(run_id, event.model_dump())
@@ -168,7 +215,7 @@ async def trigger_run(
     _ACTIVE_RUNNERS[run_id] = runner
 
     if payload.async_mode:
-        asyncio.create_task(_execute_and_persist(runner, payload.inputs, triggered_by, target_env))
+        _track_task(_execute_and_persist(runner, payload.inputs, triggered_by, target_env))
         return {
             "success": True,
             "run_id": run_id,
@@ -205,11 +252,13 @@ async def resume_run(
     Smart Resume: Re-hydrate context from previous run, skip previously successful steps,
     and resume execution starting from the target step.
     """
-    parent_data = get_run_by_id(run_id)
+    req_env = payload.environment or request.headers.get("x-valiant-env")
+    parent_data = get_run_by_id(run_id, env=normalize_environment(req_env) if req_env else None)
     if not parent_data:
         raise HTTPException(status_code=404, detail=f"Parent run '{run_id}' not found")
 
     target_env = normalize_environment(payload.environment or parent_data.get("environment") or request.headers.get("x-valiant-env"))
+    _enforce_prod_guardrail(target_env, payload.confirm_prod, request, current_user)
     target_profile = payload.profile or parent_data.get("profile") or target_env
 
     workflow_name = parent_data["workflow_name"]
@@ -276,7 +325,10 @@ async def resume_run(
         inputs.update(payload.override_inputs)
 
     new_run_id = f"run_res_{uuid.uuid4().hex[:8]}"
-    triggered_by = payload.triggered_by or current_user.get("username", "anonymous")
+    if current_user.get("authenticated"):
+        triggered_by = current_user.get("username", "anonymous")
+    else:
+        triggered_by = payload.triggered_by or "anonymous"
 
     async def on_event_handler(event: RunEvent):
         await ws_manager.broadcast(new_run_id, event.model_dump())
@@ -302,6 +354,19 @@ async def resume_run(
             )
             save_run_result(result, inputs, triggered_by=triggered_by, env=target_env)
             return result
+        except Exception as exc:
+            failed_res = WorkflowResult(
+                workflow_name=workflow_name,
+                run_id=new_run_id,
+                parent_run_id=run_id,
+                resumed_from_step=from_step,
+                status=WorkflowStatus.FAILED,
+                success=False,
+                error=f"Unhandled resume failure: {exc}",
+                profile=target_profile,
+            )
+            save_run_result(failed_res, inputs, triggered_by=triggered_by, env=target_env)
+            raise
         finally:
             _ACTIVE_RUNNERS.pop(new_run_id, None)
 
@@ -355,7 +420,7 @@ async def resume_run(
     _ACTIVE_RUNNERS[new_run_id] = runner
 
     if payload.async_mode:
-        asyncio.create_task(_execute_resume())
+        _track_task(_execute_resume())
         return {
             "success": True,
             "run_id": new_run_id,
@@ -385,10 +450,12 @@ async def resume_run(
 @router.post("/cleanup", response_model=Dict[str, Any])
 def cleanup_history(
     request: Request,
-    payload: CleanupRunsRequest = CleanupRunsRequest()
+    payload: CleanupRunsRequest = CleanupRunsRequest(),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Prune historical runs to maintain compact database size and vacuum SQLite storage."""
     target_env = normalize_environment(payload.environment or request.headers.get("x-valiant-env"))
+    _enforce_prod_guardrail(target_env, True, request, current_user)
     count = prune_run_history(max_keep=payload.max_keep, days_retention=payload.days_retention, env=target_env)
     return {
         "success": True,
@@ -401,10 +468,12 @@ def cleanup_history(
 @router.delete("", response_model=Dict[str, Any])
 def clear_all_history(
     request: Request,
-    env: Optional[str] = Query(None)
+    env: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Clear all workflow run history and vacuum database for the specified environment."""
     target_env = normalize_environment(env or request.headers.get("x-valiant-env"))
+    _enforce_prod_guardrail(target_env, True, request, current_user)
     count = clear_all_runs(env=target_env)
     return {
         "success": True,
@@ -489,11 +558,16 @@ def get_run_details(
 
 
 @router.post("/{run_id}/cancel")
-def cancel_active_run(run_id: str):
+def cancel_active_run(
+    run_id: str,
+    request: Request,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
     """Cancel an active in-flight workflow run."""
     runner = _ACTIVE_RUNNERS.get(run_id)
     if not runner:
         raise HTTPException(status_code=404, detail=f"Active run '{run_id}' not found or already completed")
+    _enforce_prod_guardrail(normalize_environment(runner.environment), True, request, current_user)
     runner.cancel()
     return {
         "success": True,
@@ -516,8 +590,12 @@ async def approve_workflow_step(
     Approve a suspended step execution.
     Signals the in-memory runner if active, or resumes execution persistently from SQLite.
     """
-    approver = payload.approver or (current_user.get("name") if current_user else "Platform Operator")
+    if current_user and current_user.get("authenticated"):
+        approver = current_user.get("name") or current_user.get("username") or "Platform Operator"
+    else:
+        approver = payload.approver or "Platform Operator"
     target_env = normalize_environment(env or request.headers.get("x-valiant-env") or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
 
     from ...core.runner import signal_step_approval
     signaled = signal_step_approval(
@@ -564,7 +642,8 @@ async def approve_workflow_step(
         from_step=step_name,
         async_mode=True,
         triggered_by=approver,
-        environment=target_env
+        environment=target_env,
+        confirm_prod=True,
     )
     res = await resume_run(run_id, resume_payload, request, background_tasks, current_user)
     return {
@@ -588,8 +667,12 @@ async def reject_workflow_step(
     """
     Reject a suspended step execution and abort downstream tasks.
     """
-    approver = payload.approver or (current_user.get("name") if current_user else "Platform Operator")
+    if current_user and current_user.get("authenticated"):
+        approver = current_user.get("name") or current_user.get("username") or "Platform Operator"
+    else:
+        approver = payload.approver or "Platform Operator"
     target_env = normalize_environment(env or request.headers.get("x-valiant-env") or "dev")
+    _enforce_prod_guardrail(target_env, True, request, current_user)
 
     from ...core.runner import signal_step_approval
     signaled = signal_step_approval(
@@ -600,7 +683,7 @@ async def reject_workflow_step(
         notes=payload.reason
     )
 
-    update_step_approval(
+    updated = update_step_approval(
         run_id=run_id,
         step_name=step_name,
         approved=False,
@@ -608,6 +691,8 @@ async def reject_workflow_step(
         notes=payload.reason,
         env=target_env
     )
+    if not signaled and not updated:
+        raise HTTPException(status_code=404, detail=f"Run '{run_id}' or step '{step_name}' not found")
 
     return {
         "success": True,
@@ -620,11 +705,15 @@ async def reject_workflow_step(
 def delete_run(
     run_id: str,
     request: Request,
-    env: Optional[str] = Query(None)
+    env: Optional[str] = Query(None),
+    current_user: Dict[str, Any] = Depends(get_current_user),
 ):
     """Delete a run record from history in the active environment."""
     req_env = env or request.headers.get("x-valiant-env")
-    deleted = delete_run_by_id(run_id, env=normalize_environment(req_env) if req_env else None)
+    target_env = normalize_environment(req_env) if req_env else None
+    if target_env:
+        _enforce_prod_guardrail(target_env, True, request, current_user)
+    deleted = delete_run_by_id(run_id, env=target_env)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found")
     return {

@@ -166,7 +166,10 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
           {/* Database Maintenance / Prune Dropdown */}
           <div className="relative">
             <button
+              type="button"
               onClick={() => setShowPruneMenu(!showPruneMenu)}
+              aria-expanded={showPruneMenu}
+              aria-haspopup="menu"
               className="px-3 py-2 text-xs font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 flex items-center space-x-1.5 transition-colors"
               title="Database cleanup & vacuum storage"
             >
@@ -221,18 +224,18 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-800 bg-slate-900/80 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              <th className="py-3 px-3 w-8 text-center">
+              <th className="py-3 px-2 w-8 text-center">
                 <span className="sr-only">Select</span>
               </th>
-              <th className="py-3 px-4">Run ID</th>
-              <th className="py-3 px-4">Workflow</th>
-              <th className="py-3 px-4 text-center">Env</th>
-              <th className="py-3 px-4">Operator</th>
-              <th className="py-3 px-4 text-center">Status</th>
-              <th className="py-3 px-4 text-center">Steps</th>
-              <th className="py-3 px-4 text-right">Duration</th>
-              <th className="py-3 px-4">Started</th>
-              <th className="py-3 px-4 text-right">Actions</th>
+              <th className="py-3 px-2.5">Run ID</th>
+              <th className="py-3 px-2.5">Workflow</th>
+              <th className="py-3 px-2 text-center">Env</th>
+              <th className="py-3 px-2.5">Operator</th>
+              <th className="py-3 px-2.5 text-center">Status</th>
+              <th className="py-3 px-2 text-center">Steps</th>
+              <th className="py-3 px-2 text-right">Duration</th>
+              <th className="py-3 px-2.5">Started</th>
+              <th className="py-3 px-2.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60 text-xs">
@@ -261,7 +264,7 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
                     }`}
                     onClick={() => onSelectRun(r)}
                   >
-                    <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-3 px-2 text-center" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         checked={isSelected}
@@ -270,24 +273,26 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
                         title="Select run for regression comparison"
                       />
                     </td>
-                    <td className="py-3 px-4 font-mono">
-                      <div className="text-sky-400 font-semibold">{r.id}</div>
+                    <td className="py-3 px-2.5 font-mono">
+                      <div className="text-sky-400 font-semibold max-w-[130px] truncate" title={r.id}>
+                        {r.id}
+                      </div>
                       {r.parent_run_id && (
-                        <div className="text-[10px] text-cyan-400 flex items-center space-x-1 mt-0.5">
-                          <Sparkles className="h-2.5 w-2.5" />
-                          <span>Resumed ({r.resumed_from_step || 'failure'})</span>
+                        <div className="text-[10px] text-cyan-400 flex items-center space-x-1 mt-0.5 max-w-[130px] truncate">
+                          <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                          <span className="truncate">Resumed ({r.resumed_from_step || 'failure'})</span>
                         </div>
                       )}
                     </td>
 
-                    <td className="py-3 px-4 font-medium text-slate-200">
-                      <div className="flex items-center space-x-2">
-                        <Layers className="h-3.5 w-3.5 text-slate-500" />
-                        <span>{r.workflow_name}</span>
+                    <td className="py-3 px-2.5 font-medium text-slate-200">
+                      <div className="flex items-center space-x-1.5 max-w-[155px]">
+                        <Layers className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                        <span className="truncate" title={r.workflow_name}>{r.workflow_name}</span>
                       </div>
                     </td>
 
-                    <td className="py-3 px-4 text-center">
+                    <td className="py-3 px-2 text-center">
                       <span
                         className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-semibold border ${
                           r.environment === 'prod'
@@ -301,18 +306,18 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 text-slate-300 font-mono text-[11px]">
+                    <td className="py-3 px-2.5 text-slate-300 font-mono text-[11px]">
                       <span
-                        className="inline-block px-2 py-0.5 rounded bg-slate-800/80 border border-slate-700/60 text-slate-300 max-w-[170px] truncate align-middle whitespace-nowrap"
+                        className="inline-block px-2 py-0.5 rounded bg-slate-800/80 border border-slate-700/60 text-slate-300 max-w-[115px] truncate align-middle whitespace-nowrap"
                         title={r.triggered_by || 'anonymous'}
                       >
                         {r.triggered_by || 'anonymous'}
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 text-center">
+                    <td className="py-3 px-2.5 text-center whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide border ${
+                        className={`inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide border whitespace-nowrap ${
                           isWaitingApproval
                             ? 'bg-amber-950/70 text-amber-300 border-amber-500/70 animate-pulse font-bold'
                             : isSuccess
@@ -337,7 +342,7 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 text-center font-mono text-slate-300">
+                    <td className="py-3 px-2 text-center font-mono text-slate-300 whitespace-nowrap">
                       {(isRunning || isWaitingApproval) && r.total_steps === 0 ? (
                         <span className="text-slate-500">—</span>
                       ) : (
@@ -345,15 +350,15 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
                       )}
                     </td>
 
-                    <td className="py-3 px-4 text-right font-mono text-slate-400">
+                    <td className="py-3 px-2 text-right font-mono text-slate-400 whitespace-nowrap">
                       {r.total_time ? `${r.total_time.toFixed(2)}s` : '-'}
                     </td>
 
-                    <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
+                    <td className="py-3 px-2.5 text-slate-500 font-mono text-[11px] whitespace-nowrap">
                       {r.started_at ? new Date(r.started_at).toLocaleTimeString() : '-'}
                     </td>
 
-                    <td className="py-3 px-4 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-3 px-2.5 text-right space-x-0.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       {isWaitingApproval && (
                         <button
                           title="Review breakpoint approval gate"
@@ -388,14 +393,15 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
                           title="Compare with adjacent run"
                           onClick={() => {
                             const idx = runs.findIndex((x) => x.id === r.id);
-                            const otherRun = idx > 0 ? runs[idx - 1] : runs[idx + 1];
+                            const sameWf = runs.find((x) => x.id !== r.id && x.workflow_name === r.workflow_name);
+                            const otherRun = sameWf || (idx > 0 ? runs[idx - 1] : runs[idx + 1]);
                             if (otherRun) {
                               onCompareRuns(otherRun.id, r.id, otherRun.environment, r.environment);
                             } else {
                               handleToggleSelect(r.id);
                             }
                           }}
-                          className="p-1.5 rounded-md hover:bg-purple-500/20 text-slate-400 hover:text-purple-400 transition-colors"
+                          className="p-1 rounded-md hover:bg-purple-500/20 text-slate-400 hover:text-purple-400 transition-colors"
                         >
                           <ArrowRightLeft className="h-3.5 w-3.5" />
                         </button>

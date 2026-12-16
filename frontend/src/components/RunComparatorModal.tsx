@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { WorkflowRun, RunComparisonResult, StepComparison } from '../types';
 import { compareRuns, getRuns } from '../api';
+import { AccessibleModal } from './AccessibleModal';
 import {
   X,
   ArrowRightLeft,
@@ -56,23 +57,37 @@ export const RunComparatorModal: React.FC<RunComparatorModalProps> = ({
 
   // Fetch runs for Environment A when envA changes
   useEffect(() => {
+    let cancelled = false;
     getRuns(50, undefined, undefined, envA)
       .then((data) => {
+        if (cancelled) return;
         setRunsA(data);
         if (data.length > 0 && (!runAId || !data.some((r) => r.id === runAId))) {
           setRunAId(data[0].id);
         }
       })
       .catch(console.error);
-  }, [envA]);
+    return () => {
+      cancelled = true;
+    };
+  }, [envA, runAId]);
 
   // Fetch runs for Environment B when envB changes
   useEffect(() => {
+    let cancelled = false;
     getRuns(50, undefined, undefined, envB)
       .then((data) => {
+        if (cancelled) return;
         setRunsB(data);
         if (data.length > 0 && (!runBId || !data.some((r) => r.id === runBId))) {
-          if (envA === envB && data.length > 1 && data[0].id === runAId) {
+          const baselineRun = runsA.find((r) => r.id === runAId);
+          const sameWfCandidate = baselineRun
+            ? data.find((r) => r.id !== runAId && r.workflow_name === baselineRun.workflow_name && r.status === 'completed')
+              || data.find((r) => r.id !== runAId && r.workflow_name === baselineRun.workflow_name)
+            : undefined;
+          if (sameWfCandidate) {
+            setRunBId(sameWfCandidate.id);
+          } else if (envA === envB && data.length > 1 && data[0].id === runAId) {
             setRunBId(data[1].id);
           } else {
             setRunBId(data[0].id);
@@ -80,26 +95,30 @@ export const RunComparatorModal: React.FC<RunComparatorModalProps> = ({
         }
       })
       .catch(console.error);
-  }, [envB]);
-
-  const loadComparison = async (aId: string, bId: string, eA: string, eB: string) => {
-    if (!aId || !bId) return;
-    setIsLoading(true);
-    setError(null);
-    try {
-      const data = await compareRuns(aId, bId, eA, eB);
-      setComparison(data);
-    } catch (err: any) {
-      setError(err.message || 'Failed to compare runs');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [envB, envA, runAId, runBId, runsA]);
 
   useEffect(() => {
-    if (runAId && runBId) {
-      loadComparison(runAId, runBId, envA, envB);
-    }
+    if (!runAId || !runBId) return;
+    let cancelled = false;
+    const runCompare = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const data = await compareRuns(runAId, runBId, envA, envB);
+        if (!cancelled) setComparison(data);
+      } catch (err: any) {
+        if (!cancelled) setError(err.message || 'Failed to compare runs');
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+    runCompare();
+    return () => {
+      cancelled = true;
+    };
   }, [runAId, runBId, envA, envB]);
 
   const handleSwap = () => {
@@ -124,7 +143,7 @@ export const RunComparatorModal: React.FC<RunComparatorModalProps> = ({
   const isFaster = (summary?.time_delta ?? 0) < -0.1 && (summary?.time_ratio ?? 1) < 0.8;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+    <AccessibleModal isOpen={true} onClose={onClose} ariaLabel="Run Comparator and Regression Diff">
       <div className="relative w-full max-w-6xl max-h-[92vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/70 gap-4">
@@ -158,7 +177,9 @@ export const RunComparatorModal: React.FC<RunComparatorModalProps> = ({
               <span className="hidden md:inline">Swap</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
+              aria-label="Close run comparator modal"
               className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
             >
               <X className="h-5 w-5" />
@@ -496,7 +517,7 @@ export const RunComparatorModal: React.FC<RunComparatorModalProps> = ({
                                     {sc.status_a}
                                   </span>
                                   <span className="font-mono text-slate-500 text-[11px]">
-                                    ({sc.time_a.toFixed(2)}s)
+                                    ({(sc.time_a ?? 0).toFixed(2)}s)
                                   </span>
                                 </div>
                               </td>
@@ -519,7 +540,7 @@ export const RunComparatorModal: React.FC<RunComparatorModalProps> = ({
                                     {sc.status_b}
                                   </span>
                                   <span className="font-mono text-slate-500 text-[11px]">
-                                    ({sc.time_b.toFixed(2)}s)
+                                    ({(sc.time_b ?? 0).toFixed(2)}s)
                                   </span>
                                 </div>
                               </td>
@@ -767,6 +788,6 @@ export const RunComparatorModal: React.FC<RunComparatorModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </AccessibleModal>
   );
 };

@@ -172,9 +172,15 @@ class ApiDbSyncWorkflow(Workflow):
 
     @step("Load Into SQLite Database", order=3, requires=["Validate & Cleanse Records"], tags=["database", "sql"])
     def load_to_database(self, context):
+        import re
         users = context.get("clean_users", [])
-        table_name = context.get("target_table", "synced_customers")
-        db_path = Path.cwd() / "valiant.db"
+        table_name = str(context.get("target_table", "synced_customers"))
+        if not re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", table_name):
+            return self.failure(f"Invalid SQL table identifier: '{table_name}'")
+
+        data_dir = Path.cwd() / ".valiant" / "workflow_data"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        db_path = data_dir / "api_db_sync.db"
 
         conn = sqlite3.connect(str(db_path))
         cursor = conn.cursor()
@@ -204,7 +210,7 @@ class ApiDbSyncWorkflow(Workflow):
         res = self.success(
             message=f"Executed INSERT OR REPLACE for {len(users)} rows into table '{table_name}'",
             data={
-                "database": "valiant.db",
+                "database": db_path.as_posix(),
                 "table": table_name,
                 "rows_affected": len(users),
                 "sql_schema": f"{table_name}(id, name, email, company, city)"
@@ -215,8 +221,12 @@ class ApiDbSyncWorkflow(Workflow):
 
     @step("Verify Data via SQL Query", order=4, requires=["Load Into SQLite Database"], tags=["database", "sql", "verification"])
     def verify_query(self, context):
-        table_name = context.get("target_table", "synced_customers")
-        db_path = Path.cwd() / "valiant.db"
+        import re
+        table_name = str(context.get("target_table", "synced_customers"))
+        if not re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", table_name):
+            return self.failure(f"Invalid SQL table identifier: '{table_name}'")
+
+        db_path = Path.cwd() / ".valiant" / "workflow_data" / "api_db_sync.db"
 
         conn = sqlite3.connect(str(db_path))
         cursor = conn.cursor()

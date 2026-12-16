@@ -19,6 +19,7 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Framework :: FastAPI",
     "Operating System :: OS Independent",
     "Topic :: Software Development :: Build Tools",
@@ -50,7 +51,7 @@ valiantflow = "backend.valiant.cli.main:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["backend*", "valiant*"]
+include = ["backend*", "valiant*", "valiantflow*"]
 
 [tool.setuptools.package-data]
 "backend.valiant" = ["web/**/*", "*.html", "*.css", "*.js"]

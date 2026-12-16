@@ -10,7 +10,6 @@ import {
   Check,
   Copy,
   Lock,
-  ArrowRight,
   Maximize2,
   Minimize2,
 } from 'lucide-react';
@@ -31,10 +30,10 @@ export const ContextDiffViewer: React.FC<ContextDiffViewerProps> = ({
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const added = delta?.added || {};
-  const modified = delta?.modified || {};
-  const deleted = delta?.deleted || [];
-  const reads = delta?.reads || [];
+  const added = useMemo(() => delta?.added || {}, [delta?.added]);
+  const modified = useMemo(() => delta?.modified || {}, [delta?.modified]);
+  const deleted = useMemo(() => delta?.deleted || [], [delta?.deleted]);
+  const reads = useMemo(() => delta?.reads || [], [delta?.reads]);
 
   const addedCount = Object.keys(added).length;
   const modifiedCount = Object.keys(modified).length;

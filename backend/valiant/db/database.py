@@ -4,13 +4,14 @@ Each environment (DEV, UAT, PROD) has its own isolated SQLite database file.
 """
 import os
 import json
+import threading
 from pathlib import Path
 from typing import List, Optional, Dict, Any, Tuple
 from sqlalchemy import create_engine, desc, text
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.engine import Engine
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 
 from .models import Base, WorkflowRunRecord, StepRunRecord, ScheduleRecord, WebhookRecord
 from ..core.models import WorkflowResult
@@ -22,6 +23,18 @@ from ..core.environments import (
 
 _ENGINES: Dict[str, Engine] = {}
 _SESSION_MAKERS: Dict[str, sessionmaker] = {}
+_ENGINE_LOCK = threading.Lock()
+
+
+def _mask_inputs(inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Mask sensitive input fields before persisting to SQLite."""
+    masked: Dict[str, Any] = {}
+    for k, v in (inputs or {}).items():
+        if any(secret in k.lower() for secret in ["password", "secret", "token", "key"]):
+            masked[k] = "********"
+        else:
+            masked[k] = v
+    return masked
 
 
 def get_db_path(env: str = "dev") -> str:
@@ -34,18 +47,19 @@ def get_db_path(env: str = "dev") -> str:
 def get_engine(env: str = "dev") -> Engine:
     """Retrieve or create an SQLAlchemy engine for the given environment."""
     env = normalize_environment(env)
-    if env not in _ENGINES:
-        db_path = Path(get_db_path(env)).resolve().as_posix()
-        url = f"sqlite:///{db_path}"
-        eng = create_engine(
-            url,
-            connect_args={"check_same_thread": False, "timeout": 30.0},
-            echo=False
-        )
-        _ENGINES[env] = eng
-        _SESSION_MAKERS[env] = sessionmaker(autocommit=False, autoflush=False, bind=eng)
-        _run_migrations(eng)
-    return _ENGINES[env]
+    with _ENGINE_LOCK:
+        if env not in _ENGINES:
+            db_path = Path(get_db_path(env)).resolve().as_posix()
+            url = f"sqlite:///{db_path}"
+            eng = create_engine(
+                url,
+                connect_args={"check_same_thread": False, "timeout": 30.0},
+                echo=False
+            )
+            _ENGINES[env] = eng
+            _SESSION_MAKERS[env] = sessionmaker(autocommit=False, autoflush=False, bind=eng)
+            _run_migrations(eng)
+        return _ENGINES[env]
 
 
 def _run_migrations(eng: Engine):
@@ -115,15 +129,23 @@ def prune_run_history(max_keep: int = 50, days_retention: Optional[int] = None, 
     init_db(env)
     with get_session(env) as session:
         all_runs = (
-            session.query(WorkflowRunRecord.id)
+            session.query(WorkflowRunRecord.id, WorkflowRunRecord.started_at)
             .order_by(desc(WorkflowRunRecord.started_at))
             .all()
         )
-        if len(all_runs) <= max_keep:
+        remove_ids_set = set()
+        if len(all_runs) > max_keep:
+            remove_ids_set.update(r[0] for r in all_runs[max_keep:])
+        if days_retention is not None and days_retention >= 0:
+            cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=days_retention)).isoformat()
+            for r_id, started_at in all_runs:
+                if started_at and started_at < cutoff_iso:
+                    remove_ids_set.add(r_id)
+
+        if not remove_ids_set:
             return 0
 
-        runs_to_remove = all_runs[max_keep:]
-        remove_ids = [r[0] for r in runs_to_remove]
+        remove_ids = list(remove_ids_set)
 
         session.query(StepRunRecord).filter(StepRunRecord.run_id.in_(remove_ids)).delete(synchronize_session=False)
         deleted_count = session.query(WorkflowRunRecord).filter(WorkflowRunRecord.id.in_(remove_ids)).delete(synchronize_session=False)
@@ -195,13 +217,7 @@ def save_run_result(
         run_rec.environment = env
         run_rec.profile = getattr(result, "profile", None)
 
-        masked_inputs = {}
-        for k, v in inputs.items():
-            if any(secret in k.lower() for secret in ["password", "secret", "token", "key"]):
-                masked_inputs[k] = "********"
-            else:
-                masked_inputs[k] = v
-        run_rec.inputs_json = json.dumps(masked_inputs, default=str)
+        run_rec.inputs_json = json.dumps(_mask_inputs(inputs), default=str)
         run_rec.context_json = json.dumps(result.context, default=str)
         run_rec.error = result.error
 
@@ -243,16 +259,16 @@ def save_run_result(
             session.add(step_rec)
 
         session.commit()
+        total_count = session.query(WorkflowRunRecord).count()
 
-        # Automated retention check
+    # Automated retention check outside active session transaction so VACUUM succeeds
+    if total_count > 100:
         try:
-            total_count = session.query(WorkflowRunRecord).count()
-            if total_count > 100:
-                prune_run_history(max_keep=75, env=env)
+            prune_run_history(max_keep=75, env=env)
         except Exception:
             pass
 
-        return run_rec
+    return run_rec
 
 
 def update_step_approval(
@@ -275,7 +291,7 @@ def update_step_approval(
             return False
 
         step.approved_by = approved_by or "operator"
-        step.approved_at = datetime.utcnow().isoformat()
+        step.approved_at = datetime.now(timezone.utc).isoformat()
         step.approval_notes = notes
         step.status = "running" if approved else "rejected"
         step.success = approved
@@ -285,7 +301,7 @@ def update_step_approval(
             if run_rec:
                 run_rec.status = "failed"
                 run_rec.error = f"Step '{step_name}' rejected by {approved_by or 'operator'}"
-                run_rec.completed_at = datetime.utcnow().isoformat()
+                run_rec.completed_at = datetime.now(timezone.utc).isoformat()
         session.commit()
         return True
 
@@ -312,8 +328,8 @@ def get_recent_runs(
 def get_run_by_id(run_id: str, env: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """
     Fetch complete details of a specific run.
-    If env is specified, checks that database.
-    If not specified or not found, inspects all allowed environments seamlessly.
+    If env is specified, checks only that environment's database.
+    If env is None, inspects all allowed environments.
     """
     target_envs = [normalize_environment(env)] if env else get_allowed_environment_ids()
     for e in target_envs:
@@ -322,16 +338,6 @@ def get_run_by_id(run_id: str, env: Optional[str] = None) -> Optional[Dict[str, 
             run_rec = session.query(WorkflowRunRecord).filter(WorkflowRunRecord.id == run_id).first()
             if run_rec:
                 return run_rec.to_dict()
-
-    # Fallback to any remaining allowed envs if specific env didn't match
-    if env:
-        for e in get_allowed_environment_ids():
-            if e != env:
-                init_db(e)
-                with get_session(e) as session:
-                    run_rec = session.query(WorkflowRunRecord).filter(WorkflowRunRecord.id == run_id).first()
-                    if run_rec:
-                        return run_rec.to_dict()
     return None
 
 
@@ -380,12 +386,12 @@ def save_initial_run_record(
                 failed_steps=0,
                 skipped_steps=0,
                 total_time=0.0,
-                started_at=datetime.utcnow().isoformat(),
+                started_at=datetime.now(timezone.utc).isoformat(),
                 completed_at=None,
                 triggered_by=triggered_by or "anonymous",
                 environment=env,
                 profile=profile,
-                inputs_json=json.dumps(inputs),
+                inputs_json=json.dumps(_mask_inputs(inputs), default=str),
                 context_json=json.dumps({}),
                 error=None,
             )
@@ -460,7 +466,7 @@ def create_schedule(data: Dict[str, Any], env: str = "dev") -> Dict[str, Any]:
             enabled=data.get("enabled", True),
             environment=env,
             next_run_at=data.get("next_run_at"),
-            created_at=datetime.utcnow().isoformat()
+            created_at=datetime.now(timezone.utc).isoformat()
         )
         session.add(rec)
         session.commit()
@@ -508,7 +514,7 @@ def get_due_schedules(env: str = "dev", now_iso: Optional[str] = None) -> List[D
     """Fetch active schedules whose next_run_at is <= now."""
     env = normalize_environment(env)
     init_db(env)
-    now_iso = now_iso or datetime.utcnow().isoformat()
+    now_iso = now_iso or datetime.now(timezone.utc).isoformat()
     with get_session(env) as session:
         records = session.query(ScheduleRecord).filter(
             ScheduleRecord.enabled == True,
@@ -531,7 +537,7 @@ def update_schedule_after_run(
     with get_session(env) as session:
         rec = session.query(ScheduleRecord).filter(ScheduleRecord.id == schedule_id).first()
         if rec:
-            rec.last_run_at = datetime.utcnow().isoformat()
+            rec.last_run_at = datetime.now(timezone.utc).isoformat()
             rec.last_run_id = run_id
             rec.last_status = status
             if next_run_at:
@@ -598,7 +604,7 @@ def create_webhook(data: Dict[str, Any], env: str = "dev") -> Dict[str, Any]:
             secret_header=data.get("secret_header"),
             parameter_mapping_json=json.dumps(mapping),
             trigger_count=0,
-            created_at=datetime.utcnow().isoformat()
+            created_at=datetime.now(timezone.utc).isoformat()
         )
         session.add(rec)
         session.commit()
@@ -648,5 +654,5 @@ def record_webhook_trigger(webhook_id: str, env: str = "dev"):
         rec = session.query(WebhookRecord).filter(WebhookRecord.id == webhook_id).first()
         if rec:
             rec.trigger_count = (rec.trigger_count or 0) + 1
-            rec.last_triggered_at = datetime.utcnow().isoformat()
+            rec.last_triggered_at = datetime.now(timezone.utc).isoformat()
             session.commit()
