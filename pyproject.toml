@@ -54,4 +54,4 @@ where = ["."]
 include = ["backend*", "valiant*", "valiantflow*"]
 
 [tool.setuptools.package-data]
-"backend.valiant" = ["web/**/*", "*.html", "*.css", "*.js"]
+"backend.valiant" = ["web/**/*", "skills/**/*", "*.html", "*.css", "*.js"]

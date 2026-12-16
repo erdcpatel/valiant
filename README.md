@@ -3,7 +3,7 @@
 ValiantFlow is a **developer-first Python Workflow Automation & Orchestration Platform** built for simplicity, high performance, and enterprise reliability (published on PyPI as [`valiantflow`](https://pypi.org/project/valiantflow/)). Define complex multi-step automated workflows with Python decorators, execute them via CLI, Web UI, or REST API, and monitor live step-by-step executions in real-time.
 
 > [!NOTE]
-> **Public Beta (v0.0.2)**: ValiantFlow is currently in active public beta. All workflows, execution engine primitives, and web dashboard features are fully operational. Contributions, issues, and feature requests are welcomed!
+> **Public Beta (v0.0.4)**: ValiantFlow is currently in active public beta. All workflows, execution engine primitives, and web dashboard features are fully operational. Contributions, issues, and feature requests are welcomed!
 
 ---
 
@@ -110,7 +110,39 @@ valiant report <run_id> --env dev --output report.html --open
 
 # 7. Scaffold a new workflow file instantly
 valiant new my_automation --style compact
+
+# 8. List or install bundled AI Agent Skills (.agents/skills/)
+valiant skills list
+valiant skills install
 ```
+
+---
+
+## 🤖 AI Agent Skills (Windows, macOS & Linux)
+
+ValiantFlow ships standard `SKILL.md` agent skills (`authoring-workflows`, `operating-valiant`, `debugging-and-auditing`, and `devops-and-data-pipelines`) inside the `valiantflow` package so AI coding assistants (Antigravity, GitHub Copilot, Devin, Codex, Claude Code, Cursor, Gemini CLI) immediately know how to author, run, debug, and audit workflows in your repository.
+
+- **Automatic on init:** `valiant init` installs the bundled skills into `./.agents/skills/` (pass `--no-skills` to skip).
+- **Install or refresh in any existing repo:**
+  ```bash
+  valiant skills install               # Installs into ./.agents/skills/ (Antigravity, Codex, Devin)
+  valiant skills install --global      # Installs into ~/.agents/skills/ (%USERPROFILE%\.agents\skills\ on Windows)
+  valiant skills install --claude      # Also installs into ./.claude/skills/ (Claude Code)
+  valiant skills install --copilot     # Also installs into ./.github/skills/ (GitHub Copilot)
+  valiant skills install --all-agents  # Installs into .agents/skills/, .claude/skills/, and .github/skills/
+  valiant skills show operating-valiant
+  ```
+
+---
+
+## 🔐 Security, Auth & Production Guardrails
+
+| Setting / Header | Default | Purpose |
+| :--- | :--- | :--- |
+| `VALIANT_AUTH_ENABLED` | `true` | Enforces authenticated `operator`/`admin` sessions for `prod` triggers, resumes, approvals, cancellations, deletions, schedules, and webhooks. |
+| `VALIANT_AUTH_SECRET` | dev fallback | HMAC-SHA256 signing key for session cookies (`valiant_token`). Override in production. |
+| `X-Valiant-Confirm-Prod` | `false` | Explicit confirmation header (or `confirm_prod: true` payload) required for `prod` workflow triggers/resumes. |
+| `X-Valiant-Secret` | optional | Constant-time (`hmac.compare_digest`) secret header verified on inbound webhook calls. |
 
 ---
 

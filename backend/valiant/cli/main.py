@@ -7,7 +7,8 @@ import os
 import json
 import getpass
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
+from importlib import resources as importlib_resources
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
@@ -29,7 +30,68 @@ app = typer.Typer(
     no_args_is_help=True,
     rich_markup_mode="rich"
 )
+skills_app = typer.Typer(
+    name="skills",
+    help="Inspect and install bundled AI Agent Skills (.agents/skills)",
+    no_args_is_help=True,
+    rich_markup_mode="rich",
+)
+app.add_typer(skills_app, name="skills")
 console = Console()
+
+
+def _parse_skill_frontmatter(content: str, fallback_name: str) -> Tuple[str, str]:
+    """Extract skill name and description from YAML frontmatter."""
+    name = fallback_name
+    description = ""
+    if content.startswith("---"):
+        parts = content.split("---", 2)
+        if len(parts) >= 3:
+            for line in parts[1].splitlines():
+                stripped = line.strip()
+                if stripped.startswith("name:"):
+                    name = stripped.split(":", 1)[1].strip().strip("\"'")
+                elif stripped.startswith("description:"):
+                    description = stripped.split(":", 1)[1].strip().strip("\"'")
+    return name, description
+
+
+def _get_bundled_skills() -> List[Tuple[str, str, str]]:
+    """Return list of (skill_id, description, skill_md_content) from package data."""
+    results: List[Tuple[str, str, str]] = []
+    try:
+        skills_root = importlib_resources.files("backend.valiant").joinpath("skills")
+        for entry in sorted(skills_root.iterdir(), key=lambda p: p.name):
+            if entry.is_dir():
+                skill_md = entry.joinpath("SKILL.md")
+                if skill_md.is_file():
+                    content = skill_md.read_text(encoding="utf-8")
+                    skill_name, desc = _parse_skill_frontmatter(content, entry.name)
+                    results.append((skill_name, desc, content))
+    except Exception:
+        fallback_root = Path(__file__).resolve().parent.parent / "skills"
+        if fallback_root.is_dir():
+            for entry in sorted(fallback_root.iterdir(), key=lambda p: p.name):
+                skill_md = entry / "SKILL.md"
+                if entry.is_dir() and skill_md.is_file():
+                    content = skill_md.read_text(encoding="utf-8")
+                    skill_name, desc = _parse_skill_frontmatter(content, entry.name)
+                    results.append((skill_name, desc, content))
+    return results
+
+
+def _install_bundled_skills(skills_base_dir: Path, overwrite: bool = True) -> List[Path]:
+    """Write bundled SKILL.md files into target skills_base_dir using UTF-8 encoding."""
+    installed_paths: List[Path] = []
+    for skill_name, _, content in _get_bundled_skills():
+        dest_dir = skills_base_dir / skill_name
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest_file = dest_dir / "SKILL.md"
+        if dest_file.exists() and not overwrite:
+            continue
+        dest_file.write_text(content, encoding="utf-8")
+        installed_paths.append(dest_file)
+    return installed_paths
 
 
 @app.callback(invoke_without_command=True)
@@ -53,7 +115,8 @@ def main_callback(
             f"  [cyan]valiant new <name>[/reset]               Scaffold a new production-ready workflow template\n"
             f"  [cyan]valiant runs[/reset]                     Query and inspect persistent run execution history\n"
             f"  [cyan]valiant report <run_id>[/reset]          Generate interactive offline-ready multi-tab HTML report\n"
-            f"  [cyan]valiant logs <run_id>[/reset]            Stream or tail dedicated per-run raw execution logs\n\n"
+            f"  [cyan]valiant logs <run_id>[/reset]            Stream or tail dedicated per-run raw execution logs\n"
+            f"  [cyan]valiant skills install[/reset]           Install bundled AI Agent Skills into .agents/skills/\n\n"
             f"[bold white]Getting Started:[reset]\n"
             f"  [dim]$[/] [white]valiant init[/]                  [dim]# Set up workflows/ directory[/dim]\n"
             f"  [dim]$[/] [white]valiant run starter_workflow[/]  [dim]# Run starter workflow in DEV[/dim]\n"
@@ -497,7 +560,8 @@ class {class_name}(Workflow):
 @app.command("init")
 def init_project(
     directory: str = typer.Option(".", "--dir", "-d", help="Target project root directory (defaults to current directory)"),
-    style: str = typer.Option("compact", "--style", "-s", help="Workflow template style: 'compact' or 'functional'")
+    style: str = typer.Option("compact", "--style", "-s", help="Workflow template style: 'compact' or 'functional'"),
+    skills: bool = typer.Option(True, "--skills/--no-skills", help="Install bundled AI Agent Skills into .agents/skills/"),
 ):
     """Initialize a new Valiant workflow project with starter template and folder structure."""
     target_root = Path(directory).resolve()
@@ -591,10 +655,18 @@ VALIANT_WORKFLOWS_DIR=./workflows
 """
         env_file.write_text(env_content, encoding="utf-8")
 
+    installed_skills: List[Path] = []
+    skills_dir = target_root / ".agents" / "skills"
+    if skills:
+        installed_skills = _install_bundled_skills(skills_dir, overwrite=True)
+
+    skills_line = f"  Agent skills:      [cyan]{skills_dir}[/] ({len(installed_skills)} installed)\n" if skills else ""
+
     console.print(Panel(
         f"[bold green]✓ ValiantFlow project initialized successfully![/]\n\n"
         f"  Workflows folder:  [cyan]{workflows_dir}[/]\n"
-        f"  Starter workflow:  [cyan]{starter_file}[/]\n\n"
+        f"  Starter workflow:  [cyan]{starter_file}[/]\n"
+        f"{skills_line}\n"
         f"[bold white]Next Steps:[reset]\n"
         f"  1. [white]valiant list[/]                      (list available workflows)\n"
         f"  2. [white]valiant run starter_workflow[/]      (run the starter workflow)\n"
@@ -687,6 +759,59 @@ def view_run_logs_cmd(
                     time.sleep(0.5)
         except KeyboardInterrupt:
             console.print("\n[dim]Stopped log streaming.[/dim]")
+
+
+@skills_app.command("list")
+def list_bundled_skills():
+    """List AI Agent Skills bundled with ValiantFlow."""
+    skills = _get_bundled_skills()
+    if not skills:
+        console.print("[yellow]No bundled skills found.[/yellow]")
+        return
+    table = Table(title="Bundled ValiantFlow Agent Skills", title_style="bold cyan")
+    table.add_column("Skill", style="cyan bold", no_wrap=True)
+    table.add_column("Description", style="white")
+    for name, desc, _ in skills:
+        table.add_row(name, desc)
+    console.print(table)
+
+
+@skills_app.command("show")
+def show_bundled_skill(name: str = typer.Argument(..., help="Skill name (e.g. authoring-workflows, operating-valiant)")):
+    """Print the full SKILL.md content of a bundled AI Agent Skill."""
+    for skill_name, _, content in _get_bundled_skills():
+        if skill_name == name:
+            console.print(content)
+            return
+    console.print(f"[red]Skill '{name}' not found. Run 'valiant skills list' to see available skills.[/red]")
+    raise typer.Exit(code=1)
+
+
+@skills_app.command("install")
+def install_bundled_skills_cmd(
+    directory: str = typer.Option(".", "--dir", "-d", help="Target project root directory"),
+    global_install: bool = typer.Option(False, "--global", "-g", help="Install into user home (~/.agents/skills)"),
+    claude: bool = typer.Option(False, "--claude", help="Also install into .claude/skills/"),
+    copilot: bool = typer.Option(False, "--copilot", help="Also install into .github/skills/ (GitHub Copilot)"),
+    all_agents: bool = typer.Option(False, "--all-agents", help="Install into .agents/skills/, .claude/skills/, and .github/skills/"),
+    overwrite: bool = typer.Option(True, "--overwrite/--no-overwrite", help="Overwrite existing SKILL.md files"),
+):
+    """Install bundled AI Agent Skills into .agents/skills/ (cross-platform: Windows, macOS, Linux)."""
+    base_root = Path.home() if global_install else Path(directory).resolve()
+    target_dirs = [base_root / ".agents" / "skills"]
+    if claude or all_agents:
+        target_dirs.append(base_root / ".claude" / "skills")
+    if copilot or all_agents:
+        target_dirs.append(base_root / ".github" / "skills")
+
+    total_written = 0
+    for target in target_dirs:
+        written = _install_bundled_skills(target, overwrite=overwrite)
+        total_written += len(written)
+        console.print(f"[green]✓ Installed {len(written)} skill(s) to[/] [cyan]{target}[/]")
+
+    if total_written == 0:
+        console.print("[dim]All skills already up to date (use --overwrite to replace).[/dim]")
 
 
 def main():
