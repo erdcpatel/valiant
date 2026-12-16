@@ -537,6 +537,8 @@ def generate_run_html_report(run_data: Dict[str, Any], env: str = "dev") -> str:
     approval_filter_btn = f'<button class="filter-pill" onclick="filterSteps(\'approval\', this)">Approvals ({len(approval_steps)})</button>' if approval_steps else ''
     tabular_filter_btn = f'<button class="filter-pill" onclick="filterSteps(\'table\', this)">Tabular ({len(tabular_steps)})</button>' if tabular_steps else ''
 
+    download_filename_js = json.dumps(f"valiantflow-report-{run_id}-{environment.lower()}.html").replace("</", "<\\/")
+
     # Assemble Full Standalone HTML
     report_html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -1878,7 +1880,7 @@ def generate_run_html_report(run_data: Dict[str, Any], env: str = "dev") -> str:
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = {json.dumps(f"valiantflow-report-{run_id}-{environment.lower()}.html").replace("</", "<\\/")};
+            a.download = {download_filename_js};
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
