@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { WorkflowRun } from '../types';
 import { StepTimeline } from './StepTimeline';
 import { WorkflowDAG } from './WorkflowDAG';
+import { AccessibleModal } from './AccessibleModal';
 import { getRunReportUrl, getRunLogUrl } from '../api';
 import {
   X,
@@ -9,7 +10,6 @@ import {
   Check,
   Download,
   Activity,
-  Layers,
   Network,
   ListOrdered,
   RotateCcw,
@@ -35,13 +35,21 @@ export const RunDetailModal: React.FC<RunDetailModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [viewMode, setViewMode] = useState<'dag' | 'timeline'>('dag');
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   if (!run) return null;
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(JSON.stringify(run, null, 2));
+    navigator.clipboard.writeText(JSON.stringify(run, null, 2)).catch(() => {});
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownload = () => {
@@ -63,7 +71,11 @@ export const RunDetailModal: React.FC<RunDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
+    <AccessibleModal
+      isOpen={Boolean(run)}
+      onClose={onClose}
+      ariaLabel={`Run details for ${run.id}`}
+    >
       <div className={`relative w-full transition-all duration-300 max-h-[92vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden ${
         viewMode === 'dag' ? 'max-w-7xl 2xl:max-w-[92vw]' : 'max-w-4xl'
       }`}>
@@ -304,6 +316,6 @@ export const RunDetailModal: React.FC<RunDetailModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </AccessibleModal>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useTransition } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Table, 
   Download, 
@@ -10,13 +10,11 @@ import {
   ChevronRight, 
   ChevronsLeft, 
   ChevronsRight, 
-  Sparkles, 
   Database, 
   HardDrive, 
   RefreshCw,
   FileSpreadsheet,
   FileCode,
-  File
 } from 'lucide-react';
 import { TabularDataPayload, TabularColumn } from '../types';
 import { fetchStepTabularData, getTabularExportUrl, TabularQueryResponse } from '../api';
@@ -88,8 +86,8 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
               step_name: stepName,
               total_rows: initialPayload.total_rows,
               page: 1,
-              page_size: initialPayload.preview_limit,
-              total_pages: Math.max(1, Math.ceil(initialPayload.total_rows / initialPayload.preview_limit)),
+              page_size: initialPayload.preview_limit || 50,
+              total_pages: Math.max(1, Math.ceil(initialPayload.total_rows / Math.max(1, initialPayload.preview_limit || 50))),
               columns: initialPayload.columns,
               rows: initialPayload.preview_rows,
               has_artifact: initialPayload.has_artifact,

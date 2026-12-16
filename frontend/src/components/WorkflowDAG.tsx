@@ -18,7 +18,6 @@ import {
   RotateCcw,
   Sparkles,
   ShieldAlert,
-  ShieldCheck,
 } from 'lucide-react';
 
 interface WorkflowDAGProps {
@@ -54,16 +53,16 @@ export const WorkflowDAG: React.FC<WorkflowDAGProps> = ({
   const initialInspectStep = urlParams.get('inspect_step');
 
   // Drawer inspection state
-  const [inspectedStep, setInspectedStep] = useState<StepSchema | StepResult | null>(null);
-
-  useEffect(() => {
+  const [inspectedStep, setInspectedStep] = useState<StepSchema | StepResult | null>(() => {
     if (initialInspectStep && steps.length > 0) {
-      const found = steps.find(
-        (s) => s.name.toLowerCase() === initialInspectStep.toLowerCase() || s.name === initialInspectStep
+      return (
+        steps.find(
+          (s) => s.name.toLowerCase() === initialInspectStep.toLowerCase() || s.name === initialInspectStep
+        ) || null
       );
-      if (found) setInspectedStep(found);
     }
-  }, [initialInspectStep, steps]);
+    return null;
+  });
 
   // Pan & Zoom transform state
   const [zoom, setZoom] = useState(1);
@@ -142,7 +141,7 @@ export const WorkflowDAG: React.FC<WorkflowDAGProps> = ({
   }, [isFullscreen, handleFitView]);
 
   // Fullscreen toggle: tries Native Fullscreen API first, falls back to React Portal
-  const toggleFullscreen = async () => {
+  const toggleFullscreen = useCallback(async () => {
     try {
       if (!document.fullscreenElement && !isFullscreenPortal) {
         if (wrapperRef.current?.requestFullscreen) {
@@ -167,12 +166,14 @@ export const WorkflowDAG: React.FC<WorkflowDAGProps> = ({
       console.warn('Native Fullscreen request was prevented, falling back to full-screen portal:', err);
       setIsFullscreenPortal((prev) => !prev);
     }
-  };
+  }, [isFullscreenPortal]);
 
   // Keyboard shortcuts (F for fullscreen, 0 for fit view, Esc to exit portal)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
 
       if (e.key === 'Escape' && isFullscreenPortal) {
         setIsFullscreenPortal(false);
@@ -184,14 +185,20 @@ export const WorkflowDAG: React.FC<WorkflowDAGProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isFullscreenPortal, handleFitView]);
+  }, [isFullscreenPortal, handleFitView, toggleFullscreen]);
 
-  // Mouse wheel zoom
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const zoomFactor = e.deltaY < 0 ? 1.12 : 0.88;
-    setZoom((prev) => Math.min(Math.max(prev * zoomFactor, 0.25), 2.5));
-  };
+  // Native non-passive mouse wheel zoom so preventDefault() blocks page scroll cleanly
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.12 : 0.88;
+      setZoom((prev) => Math.min(Math.max(prev * zoomFactor, 0.25), 2.5));
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, []);
 
   // Drag pan handlers
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -361,7 +368,6 @@ export const WorkflowDAG: React.FC<WorkflowDAGProps> = ({
       <div
         ref={containerRef}
         className="flex-1 w-full h-full relative cursor-grab active:cursor-grabbing overflow-hidden"
-        onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -500,10 +506,20 @@ export const WorkflowDAG: React.FC<WorkflowDAGProps> = ({
                   className="overflow-visible"
                 >
                   <div
+                    role="button"
+                    tabIndex={0}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (stepObj) setInspectedStep(stepObj);
                       if (onSelectNode) onSelectNode(node.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (stepObj) setInspectedStep(stepObj);
+                        if (onSelectNode) onSelectNode(node.id);
+                      }
                     }}
                     className={`h-full w-full rounded-xl border p-3.5 flex flex-col justify-between transition-all duration-200 cursor-pointer backdrop-blur-md select-none group ${getNodeBorder(
                       node
@@ -516,12 +532,12 @@ export const WorkflowDAG: React.FC<WorkflowDAGProps> = ({
                     {/* Header */}
                     <div className="flex items-start justify-between space-x-2">
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center space-x-1.5 mb-1">
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+                        <div className="flex items-center space-x-1.5 mb-1 overflow-hidden">
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 whitespace-nowrap shrink-0">
                             STEP #{node.order ?? node.layer + 1}
                           </span>
                           {node.parallel_group && (
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 whitespace-nowrap truncate max-w-[120px]">
                               ⚡ {node.parallel_group}
                             </span>
                           )}
@@ -600,8 +616,11 @@ export const WorkflowDAG: React.FC<WorkflowDAGProps> = ({
             <span className="h-2 w-2 rounded-full bg-emerald-400"></span>
             <span>Success</span>
           </div>
-          <div className="flex items-center space-x-1">
-            <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping"></span>
+          <div className="flex items-center space-x-1.5">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-400"></span>
+            </span>
             <span>Waiting Approval</span>
           </div>
           <div className="flex items-center space-x-1">

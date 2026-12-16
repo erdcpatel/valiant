@@ -1,7 +1,7 @@
 """
 SQLAlchemy ORM models for workflow execution history.
 """
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import Column, String, Integer, Float, Boolean, Text, ForeignKey, DateTime
 from sqlalchemy.orm import declarative_base, relationship
 import json
@@ -22,7 +22,7 @@ class WorkflowRunRecord(Base):
     failed_steps = Column(Integer, default=0)
     skipped_steps = Column(Integer, default=0)
     total_time = Column(Float, default=0.0)
-    started_at = Column(String(64), default=lambda: datetime.utcnow().isoformat())
+    started_at = Column(String(64), default=lambda: datetime.now(timezone.utc).isoformat())
     completed_at = Column(String(64), nullable=True)
     triggered_by = Column(String(128), default="anonymous", index=True)
     parent_run_id = Column(String(64), nullable=True, index=True)
@@ -143,7 +143,7 @@ class ScheduleRecord(Base):
     last_run_id = Column(String(64), nullable=True)
     last_status = Column(String(32), nullable=True)
     next_run_at = Column(String(64), nullable=True)
-    created_at = Column(String(64), default=lambda: datetime.utcnow().isoformat())
+    created_at = Column(String(64), default=lambda: datetime.now(timezone.utc).isoformat())
 
     def to_dict(self):
         return {
@@ -175,7 +175,7 @@ class WebhookRecord(Base):
     parameter_mapping_json = Column(Text, default="{}")
     trigger_count = Column(Integer, default=0)
     last_triggered_at = Column(String(64), nullable=True)
-    created_at = Column(String(64), default=lambda: datetime.utcnow().isoformat())
+    created_at = Column(String(64), default=lambda: datetime.now(timezone.utc).isoformat())
 
     def to_dict(self):
         return {

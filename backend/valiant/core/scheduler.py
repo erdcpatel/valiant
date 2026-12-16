@@ -4,8 +4,8 @@ Runs self-contained within FastAPI async lifecycle with zero external broker dep
 """
 import asyncio
 import logging
-from datetime import datetime
-from typing import Optional, Dict, Any, List
+from datetime import datetime, timezone
+from typing import Optional, Dict, Any, List, Set
 
 from .registry import registry
 from .runner import WorkflowRunner
@@ -33,6 +33,7 @@ class AsyncScheduler:
         self.check_interval_seconds = check_interval_seconds
         self._running = False
         self._task: Optional[asyncio.Task] = None
+        self._active_run_tasks: Set[asyncio.Task] = set()
 
     def start(self):
         """Start the background scheduler loop."""
@@ -51,6 +52,9 @@ class AsyncScheduler:
                 await self._task
             except asyncio.CancelledError:
                 pass
+        for t in list(self._active_run_tasks):
+            if not t.done():
+                t.cancel()
         logger.info("Valiant AsyncScheduler stopped")
 
     async def _scheduler_loop(self):
@@ -72,7 +76,7 @@ class AsyncScheduler:
     async def _evaluate_due_schedules(self):
         """Scan active schedules across allowed environments and fire due tasks."""
         envs = get_allowed_environment_ids()
-        now_iso = datetime.utcnow().isoformat()
+        now_iso = datetime.now(timezone.utc).isoformat()
 
         for env in envs:
             try:
@@ -82,13 +86,18 @@ class AsyncScheduler:
                     if not sched.get("enabled"):
                         continue
 
-                    # Compute next execution time immediately to avoid double-firing
-                    cron_expr = sched.get("cron_expression", "")
-                    next_run_iso = compute_next_run_iso(cron_expr)
-                    update_schedule(sched["id"], {"next_run_at": next_run_iso}, env=env)
+                    try:
+                        # Compute next execution time immediately to avoid double-firing
+                        cron_expr = sched.get("cron_expression", "")
+                        next_run_iso = compute_next_run_iso(cron_expr)
+                        update_schedule(sched["id"], {"next_run_at": next_run_iso}, env=env)
 
-                    # Trigger workflow asynchronously
-                    asyncio.create_task(self._execute_scheduled_workflow(sched, env))
+                        # Trigger workflow asynchronously
+                        task = asyncio.create_task(self._execute_scheduled_workflow(sched, env))
+                        self._active_run_tasks.add(task)
+                        task.add_done_callback(self._active_run_tasks.discard)
+                    except Exception as sched_err:
+                        logger.error("Failed to evaluate schedule '%s' in env '%s': %s", sched.get("id"), env, sched_err)
             except Exception as env_err:
                 logger.error("Failed to check due schedules for env '%s': %s", env, env_err)
 

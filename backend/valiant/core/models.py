@@ -6,7 +6,7 @@ from typing import Dict, List, Any, Optional, Union
 from pydantic import BaseModel, Field
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 class InputType(str, Enum):
@@ -209,7 +209,7 @@ class WorkflowResult(BaseModel):
     failed_steps: int = 0
     skipped_steps: int = 0
     total_time: float = 0.0
-    started_at: str = Field(default_factory=lambda: datetime.utcnow().isoformat())
+    started_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     completed_at: Optional[str] = None
     results: List[StepResult] = Field(default_factory=list)
     context: Dict[str, Any] = Field(default_factory=dict)

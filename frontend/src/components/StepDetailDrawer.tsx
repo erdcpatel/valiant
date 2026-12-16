@@ -3,6 +3,7 @@ import { StepSchema, StepResult } from '../types';
 import { ContextDiffViewer } from './ContextDiffViewer';
 import { DataLineageViewer } from './DataLineageViewer';
 import { TabularDataViewer } from './TabularDataViewer';
+import { AccessibleModal } from './AccessibleModal';
 import {
   X,
   ShieldAlert,
@@ -46,16 +47,31 @@ export const StepDetailDrawer: React.FC<StepDetailDrawerProps> = ({
   const hasTabularData = Boolean(result?.tabular_data);
 
   const initialDrawerTab = (urlParams.get('drawer_tab') as 'overview' | 'diff' | 'lineage' | 'logs' | 'tabular') || (hasTabularData ? 'tabular' : 'diff');
-  const [activeTab, setActiveTab] = useState<'overview' | 'diff' | 'lineage' | 'logs' | 'tabular'>(initialDrawerTab);
-  const [isExpanded, setIsExpanded] = useState<boolean>(hasTabularData);
+  const [tabSelection, setTabSelection] = useState<{
+    stepName: string;
+    tab: 'overview' | 'diff' | 'lineage' | 'logs' | 'tabular';
+  }>({
+    stepName: step?.name || '',
+    tab: initialDrawerTab,
+  });
+  const [expandedOverride, setExpandedOverride] = useState<{
+    stepName: string;
+    expanded: boolean;
+  } | null>(null);
 
-  // Automatically switch to tabular tab when inspected step contains tabular data
-  React.useEffect(() => {
-    if (hasTabularData) {
-      setActiveTab('tabular');
-      setIsExpanded(true);
-    }
-  }, [step?.name, hasTabularData]);
+  const currentStepName = step?.name || '';
+  const defaultTab: 'overview' | 'diff' | 'lineage' | 'logs' | 'tabular' = hasTabularData ? 'tabular' : 'diff';
+  const activeTab =
+    tabSelection.stepName === currentStepName
+      ? (!hasTabularData && tabSelection.tab === 'tabular' ? 'diff' : tabSelection.tab)
+      : defaultTab;
+  const setActiveTab = (tab: 'overview' | 'diff' | 'lineage' | 'logs' | 'tabular') =>
+    setTabSelection({ stepName: currentStepName, tab });
+
+  const isExpanded =
+    expandedOverride?.stepName === currentStepName ? expandedOverride.expanded : hasTabularData;
+  const setIsExpanded = (expanded: boolean) =>
+    setExpandedOverride({ stepName: currentStepName, expanded });
 
   if (!step) return null;
 
@@ -67,13 +83,19 @@ export const StepDetailDrawer: React.FC<StepDetailDrawerProps> = ({
   const modifiedCount = Object.keys(delta?.modified || {}).length;
 
   return (
-    <div
-      className={`absolute top-0 right-0 bottom-0 bg-slate-900/95 backdrop-blur-md border-l border-slate-800 shadow-2xl flex flex-col z-30 animate-fadeIn overflow-hidden transition-all duration-300 ${
-        isExpanded || activeTab === 'tabular'
-          ? 'w-full sm:w-[680px] lg:w-[860px] xl:w-[960px]'
-          : 'w-full sm:w-[480px] lg:w-[540px]'
-      }`}
+    <AccessibleModal
+      isOpen={Boolean(step)}
+      onClose={onClose}
+      ariaLabel={`Step details: ${step.name}`}
+      backdropClassName="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px] animate-fadeIn"
     >
+      <div
+        className={`h-full bg-slate-900/95 backdrop-blur-md border-l border-slate-800 shadow-2xl flex flex-col overflow-hidden transition-all duration-300 ${
+          isExpanded || activeTab === 'tabular'
+            ? 'w-full sm:w-[680px] lg:w-[860px] xl:w-[960px]'
+            : 'w-full sm:w-[480px] lg:w-[540px]'
+        }`}
+      >
       {/* Header */}
       <div className="p-4 border-b border-slate-800 bg-slate-950/70 flex items-center justify-between">
         <div className="flex items-center space-x-2">
@@ -100,14 +122,18 @@ export const StepDetailDrawer: React.FC<StepDetailDrawerProps> = ({
         </div>
         <div className="flex items-center space-x-1">
           <button
+            type="button"
             onClick={() => setIsExpanded(!isExpanded)}
             title={isExpanded ? 'Collapse width' : 'Expand width for data inspection'}
+            aria-label={isExpanded ? 'Collapse drawer width' : 'Expand drawer width'}
             className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
           >
             {isExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
           </button>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close step details drawer"
             className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
           >
             <X className="h-4 w-4" />
@@ -436,7 +462,8 @@ export const StepDetailDrawer: React.FC<StepDetailDrawerProps> = ({
                     <span>Step Output / Payload</span>
                   </div>
                   <button
-                    onClick={() => navigator.clipboard.writeText(JSON.stringify(result.data, null, 2))}
+                    type="button"
+                    onClick={() => navigator.clipboard.writeText(JSON.stringify(result.data, null, 2)).catch(() => {})}
                     className="text-[10px] text-sky-400 hover:text-sky-300 font-mono transition-colors"
                   >
                     Copy
@@ -483,6 +510,7 @@ export const StepDetailDrawer: React.FC<StepDetailDrawerProps> = ({
           </div>
         )}
       </div>
-    </div>
+      </div>
+    </AccessibleModal>
   );
 };

@@ -5,7 +5,7 @@ import asyncio
 import time
 import uuid
 import traceback
-from datetime import datetime
+from datetime import datetime, timezone
 import os
 import signal
 import subprocess
@@ -26,10 +26,11 @@ from .models import (
     RunEvent,
     RunEventType,
 )
-from .context import WorkflowContext
+from .context import WorkflowContext, ScopedStepContext
 from .workflow import Workflow
 from .logging import RunLogManager
 from .tabular import is_polars_dataframe, to_tabular_payload, save_tabular_artifact
+import polars as pl
 
 _ACTIVE_RUNNERS: Dict[str, "WorkflowRunner"] = {}
 _APPROVAL_EVENTS: Dict[str, Dict[str, asyncio.Event]] = {}
@@ -57,7 +58,7 @@ def signal_step_approval(
             "approved": approved,
             "approved_by": approver or "operator",
             "notes": notes or "",
-            "approved_at": datetime.utcnow().isoformat()
+            "approved_at": datetime.now(timezone.utc).isoformat()
         }
         events[step_name].set()
         return True
@@ -94,6 +95,7 @@ class WorkflowRunner:
         self._thread_pool = ThreadPoolExecutor(max_workers=8)
         self._active_processes: Dict[int, Any] = {}
         self._active_tasks: Set[asyncio.Task] = set()
+        self._event_loop: Optional[asyncio.AbstractEventLoop] = None
 
     def register_process(self, proc: Any) -> None:
         """Register an active child process spawned by this run."""
@@ -163,9 +165,33 @@ class WorkflowRunner:
         approved_steps: Optional[Dict[str, Dict[str, Any]]] = None
     ) -> WorkflowResult:
         """Execute the workflow lifecycle with optional smart resume."""
+        self._event_loop = asyncio.get_running_loop()
+        _ACTIVE_RUNNERS[self.run_id] = self
+        try:
+            return await self._run_inner(
+                inputs=inputs,
+                resume_from_step=resume_from_step,
+                pre_seeded_context=pre_seeded_context,
+                reused_step_results=reused_step_results,
+                approved_steps=approved_steps,
+            )
+        finally:
+            _ACTIVE_RUNNERS.pop(self.run_id, None)
+            _APPROVAL_EVENTS.pop(self.run_id, None)
+            _APPROVAL_DECISIONS.pop(self.run_id, None)
+            self._thread_pool.shutdown(wait=False)
+
+    async def _run_inner(
+        self,
+        inputs: Optional[Dict[str, Any]] = None,
+        resume_from_step: Optional[str] = None,
+        pre_seeded_context: Optional[Dict[str, Any]] = None,
+        reused_step_results: Optional[List[StepResult]] = None,
+        approved_steps: Optional[Dict[str, Dict[str, Any]]] = None
+    ) -> WorkflowResult:
+        """Inner execution lifecycle wrapped by run() for guaranteed cleanup."""
         if approved_steps:
             self.approved_steps.update(approved_steps)
-        _ACTIVE_RUNNERS[self.run_id] = self
         inputs = inputs or {}
         resume_target = resume_from_step or self.resumed_from_step
         context = WorkflowContext()
@@ -247,7 +273,7 @@ class WorkflowRunner:
         self.initial_steps = initial_steps
 
         start_time = time.time()
-        start_iso = datetime.utcnow().isoformat()
+        start_iso = datetime.now(timezone.utc).isoformat()
         self.started_at = start_iso
 
         await self._emit(RunEventType.RUN_STARTED, data={
@@ -282,7 +308,7 @@ class WorkflowRunner:
                 success=False,
                 error=error_msg,
                 started_at=start_iso,
-                completed_at=datetime.utcnow().isoformat(),
+                completed_at=datetime.now(timezone.utc).isoformat(),
                 context=context.to_dict(mask_secrets=True)
             )
 
@@ -563,7 +589,7 @@ class WorkflowRunner:
             pass
 
         total_time = round(time.time() - start_time, 3)
-        completed_iso = datetime.utcnow().isoformat()
+        completed_iso = datetime.now(timezone.utc).isoformat()
 
         executed_count = sum(1 for r in step_results if r.executed)
         successful_count = sum(1 for r in step_results if r.success and r.executed)
@@ -675,11 +701,13 @@ class WorkflowRunner:
             if param.kind == inspect.Parameter.VAR_POSITIONAL:
                 continue
             if param.kind == inspect.Parameter.VAR_KEYWORD:
-                kwargs.update(step_context.to_dict(mask_secrets=False))
+                for k, v in step_context.to_dict(mask_secrets=False).items():
+                    kwargs.setdefault(k, v)
                 continue
 
             val = None
-            if p_name in ("context", "ctx") or (param.annotation and str(param.annotation) in ("WorkflowContext", "ScopedStepContext")):
+            ann_name = getattr(param.annotation, "__name__", str(param.annotation)) if param.annotation is not inspect.Parameter.empty else ""
+            if p_name in ("context", "ctx") or param.annotation in (WorkflowContext, ScopedStepContext) or ann_name in ("WorkflowContext", "ScopedStepContext"):
                 val = step_context
             elif p_name in step_context:
                 val = step_context.get(p_name)
@@ -977,6 +1005,8 @@ class WorkflowRunner:
                         break
 
             if target_df is not None:
+                if isinstance(target_df, pl.LazyFrame):
+                    target_df = target_df.collect()
                 tabular_payload = to_tabular_payload(target_df, dataset_name=step_name)
                 save_tabular_artifact(target_df, self.run_id, step_name, self.environment)
                 final_result.tabular_data = tabular_payload

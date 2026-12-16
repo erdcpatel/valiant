@@ -1,16 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { InputFieldSchema } from '../types';
 import {
   Eye,
   EyeOff,
   Play,
   AlertCircle,
-  HelpCircle,
-  Sliders,
-  Sparkles,
   ShieldAlert,
-  Server,
-  CheckCircle2,
 } from 'lucide-react';
 
 interface DynamicInputFormProps {
@@ -22,58 +17,49 @@ interface DynamicInputFormProps {
   submitLabel?: string;
 }
 
+function buildInitialValues(
+  fields: InputFieldSchema[],
+  profiles: Record<string, Record<string, any>>,
+  profileKey: string
+): Record<string, any> {
+  const initial: Record<string, any> = {};
+  fields.forEach((f) => {
+    if (f.default !== undefined && f.default !== null) {
+      initial[f.name] = f.default;
+    } else if (f.type === 'select' && f.options && f.options.length > 0) {
+      initial[f.name] = f.options[0];
+    } else if (f.type === 'boolean') {
+      initial[f.name] = false;
+    } else {
+      initial[f.name] = '';
+    }
+  });
+  const profValues = profiles[profileKey];
+  if (profValues) {
+    Object.entries(profValues).forEach(([k, v]) => {
+      initial[k] = v;
+    });
+  }
+  return initial;
+}
+
 export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
   fields,
   profiles = {},
   activeEnvironment = 'dev',
   onSubmit,
   isLoading = false,
-  submitLabel = 'Execute Workflow',
 }) => {
-  const [values, setValues] = useState<Record<string, any>>({});
+  const [values, setValues] = useState<Record<string, any>>(() =>
+    buildInitialValues(fields, profiles, activeEnvironment)
+  );
   const [showPassword, setShowPassword] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [selectedProfile, setSelectedProfile] = useState<string>(activeEnvironment);
+  const [selectedProfile] = useState<string>(activeEnvironment);
   const [prodConfirmed, setProdConfirmed] = useState<boolean>(false);
-  const [presetNotice, setPresetNotice] = useState<string | null>(null);
 
   // The active environment from the top navbar is the single source of truth
   const isProd = activeEnvironment === 'prod';
-
-  // Initialize or re-apply profile preset when environment or schema changes
-  useEffect(() => {
-    applyProfileValues(activeEnvironment, false);
-    setSelectedProfile(activeEnvironment);
-    setProdConfirmed(false);
-  }, [fields, activeEnvironment]);
-
-  const applyProfileValues = (profileKey: string, showAnimation = true) => {
-    const initial: Record<string, any> = {};
-    // 1. Defaults from schema
-    fields.forEach((f) => {
-      initial[f.name] = f.default !== undefined && f.default !== null ? f.default : '';
-    });
-
-    // 2. Override with profile values if available
-    const profValues = profiles[profileKey];
-    if (profValues) {
-      Object.entries(profValues).forEach(([k, v]) => {
-        initial[k] = v;
-      });
-      if (showAnimation) {
-        setPresetNotice(`Loaded preset for ${profileKey.toUpperCase()}`);
-        setTimeout(() => setPresetNotice(null), 3000);
-      }
-    }
-
-    setValues(initial);
-    setErrors({});
-  };
-
-  const handleSelectProfile = (pKey: string) => {
-    setSelectedProfile(pKey);
-    applyProfileValues(pKey, true);
-  };
 
   const handleChange = (name: string, val: any) => {
     setValues((prev) => ({ ...prev, [name]: val }));
@@ -255,6 +241,7 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
                     />
                     <button
                       type="button"
+                      aria-label={showPassword[field.name] ? `Hide ${field.label || field.name}` : `Show ${field.label || field.name}`}
                       onClick={() =>
                         setShowPassword((prev) => ({
                           ...prev,
@@ -285,9 +272,29 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
                       isError ? 'border-rose-500' : 'border-slate-800'
                     } rounded-lg px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors font-mono`}
                   />
+                ) : field.type === 'boolean' ? (
+                  <label className="inline-flex items-center space-x-2 cursor-pointer py-1">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(values[field.name])}
+                      onChange={(e) => handleChange(field.name, e.target.checked)}
+                      className="rounded bg-slate-800 border-slate-700 text-sky-500 focus:ring-sky-500 h-4 w-4"
+                    />
+                    <span className="text-xs text-slate-300">{field.help_text || 'Enable option'}</span>
+                  </label>
+                ) : field.type === 'json' ? (
+                  <textarea
+                    rows={3}
+                    value={typeof values[field.name] === 'string' ? values[field.name] : JSON.stringify(values[field.name] ?? '', null, 2)}
+                    onChange={(e) => handleChange(field.name, e.target.value)}
+                    placeholder={field.help_text || '{"key": "value"}'}
+                    className={`w-full bg-slate-900 border ${
+                      isError ? 'border-rose-500' : 'border-slate-800'
+                    } rounded-lg px-3.5 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors`}
+                  />
                 ) : (
                   <input
-                    type={field.type === 'email' ? 'email' : 'text'}
+                    type={field.type === 'email' ? 'email' : field.type === 'date' ? 'date' : 'text'}
                     value={values[field.name] ?? ''}
                     onChange={(e) => handleChange(field.name, e.target.value)}
                     placeholder={field.help_text || `Enter ${field.label || field.name}`}

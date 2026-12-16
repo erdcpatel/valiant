@@ -3,9 +3,10 @@ Valiant Run Log Manager: Synchronous, cross-platform file logger that writes
 untruncated raw execution logs to .valiant/logs/{env}/{run_id}.log.
 """
 import os
+import re
 import threading
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 import json
 
@@ -14,19 +15,35 @@ _LOG_LOCKS: Dict[str, threading.Lock] = {}
 _GLOBAL_LOCK = threading.Lock()
 
 
+def _sanitize_segment(value: str, fallback: str = "unknown") -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_.-]", "_", (value or "").strip()).strip(".")
+    return cleaned or fallback
+
+
 def _get_lock(run_id: str) -> threading.Lock:
     with _GLOBAL_LOCK:
         if run_id not in _LOG_LOCKS:
+            if len(_LOG_LOCKS) > 500:
+                # Evict oldest lock entries to prevent unbounded growth
+                oldest_key = next(iter(_LOG_LOCKS))
+                _LOG_LOCKS.pop(oldest_key, None)
             _LOG_LOCKS[run_id] = threading.Lock()
         return _LOG_LOCKS[run_id]
 
 
 def get_log_path(run_id: str, env: str = "dev") -> Path:
-    """Return the absolute Path for a run's .log file."""
-    env_clean = (env or "dev").lower().strip()
-    folder = Path(LOGS_BASE_DIR) / env_clean
+    """Return the resolved Path for a run's .log file, confined to LOGS_BASE_DIR."""
+    base_dir = Path(LOGS_BASE_DIR).resolve()
+    env_clean = _sanitize_segment((env or "dev").lower(), fallback="dev")
+    run_clean = _sanitize_segment(run_id, fallback="unknown_run")
+    folder = (base_dir / env_clean).resolve()
+    if not folder.is_relative_to(base_dir):
+        raise ValueError("Invalid log environment path")
     folder.mkdir(parents=True, exist_ok=True)
-    return folder / f"{run_id}.log"
+    target = (folder / f"{run_clean}.log").resolve()
+    if not target.is_relative_to(folder):
+        raise ValueError("Invalid log run_id path")
+    return target
 
 
 class RunLogManager:
@@ -47,7 +64,7 @@ class RunLogManager:
     ) -> Path:
         """Create and initialize a run log file with metadata header."""
         path = get_log_path(run_id, env)
-        started_iso = started_at or datetime.utcnow().isoformat()
+        started_iso = started_at or datetime.now(timezone.utc).isoformat()
         lock = _get_lock(run_id)
 
         clean_inputs = {}
@@ -77,7 +94,7 @@ class RunLogManager:
     @staticmethod
     def append_step_start(run_id: str, step_name: str, order: int = 100, env: str = "dev") -> None:
         """Record step entry boundary."""
-        now = datetime.utcnow().strftime("%H:%M:%S.%f")[:-3]
+        now = datetime.now(timezone.utc).strftime("%H:%M:%S.%f")[:-3]
         line = f"\n>>> [{now}] [STEP_START] Step {order}: {step_name}\n"
         path = get_log_path(run_id, env)
         lock = _get_lock(run_id)
@@ -95,7 +112,7 @@ class RunLogManager:
         env: str = "dev"
     ) -> None:
         """Record step completion boundary."""
-        now = datetime.utcnow().strftime("%H:%M:%S.%f")[:-3]
+        now = datetime.now(timezone.utc).strftime("%H:%M:%S.%f")[:-3]
         msg_part = f" - {message}" if message else ""
         line = f"<<< [{now}] [STEP_END] {step_name} [{status.upper()}] ({duration:.3f}s){msg_part}\n"
         path = get_log_path(run_id, env)
@@ -113,7 +130,7 @@ class RunLogManager:
         env: str = "dev"
     ) -> None:
         """Append a single log or command output line."""
-        now = datetime.utcnow().strftime("%H:%M:%S.%f")[:-3]
+        now = datetime.now(timezone.utc).strftime("%H:%M:%S.%f")[:-3]
         prefix = f"[{now}]"
         if step_name:
             prefix += f" [{step_name}]"
@@ -138,7 +155,7 @@ class RunLogManager:
         env: str = "dev"
     ) -> None:
         """Write summary footer banner."""
-        now = datetime.utcnow().isoformat()
+        now = datetime.now(timezone.utc).isoformat()
         footer = [
             "",
             "=" * 80,

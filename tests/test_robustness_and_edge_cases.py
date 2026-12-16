@@ -230,3 +230,49 @@ def test_sqlite_wal_mode_and_concurrency_settings():
         journal_mode = conn.execute(text("PRAGMA journal_mode;")).scalar()
         assert str(journal_mode).lower() == "wal", f"Expected WAL mode, got {journal_mode}"
 
+
+def test_path_traversal_sanitization_for_logs_and_tabular():
+    """Verify log and tabular artifact paths neutralize directory traversal segments."""
+    from pathlib import Path
+    from backend.valiant.core.logging import RunLogManager, LOGS_BASE_DIR
+    from backend.valiant.core.tabular import get_tabular_artifact_path, ARTIFACT_BASE_DIR
+
+    log_path = RunLogManager.get_path("../../etc/passwd", env="../prod")
+    assert log_path.resolve().is_relative_to(Path(LOGS_BASE_DIR).resolve())
+
+    art_path = get_tabular_artifact_path("../prod", "../../evil", "../step")
+    assert art_path.resolve().is_relative_to(Path(ARTIFACT_BASE_DIR).resolve())
+
+
+def test_prod_guardrail_enforces_auth_and_confirmation():
+    """Verify triggering a prod run requires authentication and explicit confirm_prod."""
+    from fastapi.testclient import TestClient
+    from backend.valiant.api.app import app
+
+    client = TestClient(app)
+    # Unauthenticated prod trigger must be rejected
+    res = client.post(
+        "/api/runs",
+        json={"workflow_name": "demo", "environment": "prod", "confirm_prod": True},
+    )
+    assert res.status_code == 401
+
+    # Viewer role must be rejected for prod
+    login_viewer = client.post("/api/auth/login", json={"username": "viewer", "password": "viewer123"})
+    assert login_viewer.status_code == 200
+    res_viewer = client.post(
+        "/api/runs",
+        json={"workflow_name": "demo", "environment": "prod", "confirm_prod": True},
+    )
+    assert res_viewer.status_code == 403
+
+    # Operator without confirm_prod must be rejected
+    login_op = client.post("/api/auth/login", json={"username": "operator", "password": "operator123"})
+    assert login_op.status_code == 200
+    res_no_confirm = client.post(
+        "/api/runs",
+        json={"workflow_name": "demo", "environment": "prod", "confirm_prod": False},
+    )
+    assert res_no_confirm.status_code == 400
+
+

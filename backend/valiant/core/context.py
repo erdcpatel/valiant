@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import asyncio
 import inspect
+import threading
 import time
 import urllib.request
 import json
@@ -144,6 +145,7 @@ class WorkflowContext:
     """
 
     def __init__(self, initial_data: Optional[Dict[str, Any]] = None, sensitive_keys: Optional[Set[str]] = None):
+        self._lock = threading.RLock()
         self._data: Dict[str, Any] = dict(initial_data or {})
         self._sensitive_keys: Set[str] = set(sensitive_keys or set())
         self._runner: Optional[Any] = None
@@ -162,55 +164,72 @@ class WorkflowContext:
 
     def mark_sensitive(self, key: str) -> None:
         """Mark a context key as sensitive (will be redacted in dumps)."""
-        self._sensitive_keys.add(key)
-
-    def get(self, key: str, default: Any = None) -> Any:
-        return self._data.get(key, default)
-
-    def set(self, key: str, value: Any, sensitive: bool = False) -> None:
-        self._data[key] = value
-        if sensitive:
+        with self._lock:
             self._sensitive_keys.add(key)
 
+    def get(self, key: str, default: Any = None) -> Any:
+        with self._lock:
+            return self._data.get(key, default)
+
+    def set(self, key: str, value: Any, sensitive: bool = False) -> None:
+        with self._lock:
+            self._data[key] = value
+            if sensitive:
+                self._sensitive_keys.add(key)
+
     def __getitem__(self, key: str) -> Any:
-        return self._data[key]
+        with self._lock:
+            return self._data[key]
 
     def __setitem__(self, key: str, value: Any) -> None:
-        self._data[key] = value
+        with self._lock:
+            self._data[key] = value
 
     def __delitem__(self, key: str) -> None:
-        del self._data[key]
+        with self._lock:
+            del self._data[key]
 
     def pop(self, key: str, *args: Any) -> Any:
-        return self._data.pop(key, *args)
+        with self._lock:
+            return self._data.pop(key, *args)
 
     def __contains__(self, key: str) -> bool:
-        return key in self._data
+        with self._lock:
+            return key in self._data
 
     def __iter__(self) -> Iterator[str]:
-        return iter(self._data)
+        with self._lock:
+            return iter(list(self._data.keys()))
 
     def __len__(self) -> int:
-        return len(self._data)
+        with self._lock:
+            return len(self._data)
 
     def keys(self):
-        return self._data.keys()
+        with self._lock:
+            return list(self._data.keys())
 
     def values(self):
-        return self._data.values()
+        with self._lock:
+            return list(self._data.values())
 
     def items(self):
-        return self._data.items()
+        with self._lock:
+            return list(self._data.items())
 
     def update(self, other: Dict[str, Any]) -> None:
-        self._data.update(other)
+        with self._lock:
+            self._data.update(other)
 
     def to_dict(self, mask_secrets: bool = True) -> Dict[str, Any]:
         """Convert to standard dict, optionally redacting sensitive values."""
         result = {}
-        for k, v in self._data.items():
+        with self._lock:
+            snapshot = list(self._data.items())
+            sensitive_snapshot = set(self._sensitive_keys)
+        for k, v in snapshot:
             is_secret = (
-                k in self._sensitive_keys or
+                k in sensitive_snapshot or
                 any(secret_word in k.lower() for secret_word in ["password", "secret", "token", "api_key", "auth_token"])
             )
             if mask_secrets and is_secret and v is not None:
@@ -246,10 +265,15 @@ class WorkflowContext:
                 "timestamp": time.time()
             }
             try:
-                loop = asyncio.get_running_loop()
+                asyncio.get_running_loop()
                 asyncio.create_task(self._runner._emit(RunEventType.STEP_LOG, step_name=step_name, data=event_data))
             except RuntimeError:
-                pass
+                runner_loop = getattr(self._runner, "_event_loop", None)
+                if runner_loop and runner_loop.is_running():
+                    asyncio.run_coroutine_threadsafe(
+                        self._runner._emit(RunEventType.STEP_LOG, step_name=step_name, data=event_data),
+                        runner_loop,
+                    )
 
     async def exec(
         self,
@@ -357,7 +381,11 @@ class WorkflowContext:
                     self._runner.kill_process(proc)
                 else:
                     proc.kill()
-                await proc.wait()
+                try:
+                    await asyncio.wait_for(proc.wait(), timeout=5.0)
+                except asyncio.TimeoutError:
+                    proc.kill()
+                    await asyncio.wait_for(proc.wait(), timeout=2.0)
             except Exception:
                 pass
             return CommandResult(

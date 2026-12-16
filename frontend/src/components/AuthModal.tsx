@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { UserProfile } from '../types';
 import { loginUser, logoutUser } from '../api';
+import { AccessibleModal } from './AccessibleModal';
 import { Lock, User, Key, LogIn, LogOut, AlertCircle, ShieldCheck, X } from 'lucide-react';
 
 interface AuthModalProps {
@@ -21,6 +22,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const handleClose = () => {
+    setUsername('');
+    setPassword('');
+    setError(null);
+    setLoading(false);
+    onClose();
+  };
+
   if (!isOpen) return null;
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -38,7 +47,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         email: data.email,
         auth_enabled: true,
       });
-      onClose();
+      handleClose();
     } catch (err: any) {
       setError(err.message || 'Invalid credentials');
     } finally {
@@ -56,7 +65,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         role: 'guest',
         auth_enabled: true,
       });
-      onClose();
+      handleClose();
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -70,7 +79,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
+    <AccessibleModal
+      isOpen={isOpen}
+      onClose={handleClose}
+      ariaLabel={currentUser?.authenticated ? 'User Profile and Identity' : 'Authenticate Operator'}
+    >
       <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/60">
@@ -86,7 +99,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           </div>
           <button
-            onClick={onClose}
+            type="button"
+            onClick={handleClose}
+            aria-label="Close authentication modal"
             className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
           >
             <X className="h-4 w-4" />
@@ -221,6 +236,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </AccessibleModal>
   );
 };

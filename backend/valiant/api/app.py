@@ -47,9 +47,15 @@ app = FastAPI(
 )
 
 # CORS configuration
+_cors_env = os.getenv(
+    "VALIANT_CORS_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8000,http://127.0.0.1:8000"
+)
+ALLOWED_ORIGINS = [o.strip() for o in _cors_env.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -102,8 +108,9 @@ if STATIC_DIR:
         ):
             return JSONResponse({"error": "Not found"}, status_code=404)
 
-        target_file = STATIC_DIR / full_path
-        if target_file.exists() and target_file.is_file():
+        static_root = STATIC_DIR.resolve()
+        target_file = (STATIC_DIR / full_path).resolve()
+        if target_file.is_relative_to(static_root) and target_file.exists() and target_file.is_file():
             return FileResponse(target_file)
         return FileResponse(STATIC_DIR / "index.html")
 else:

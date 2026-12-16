@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AccessibleModal } from '../components/AccessibleModal';
 import {
   Clock,
   Radio,
@@ -99,13 +100,34 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
   };
 
   useEffect(() => {
-    loadData();
+    let cancelled = false;
+    const fetchAutomationData = async () => {
+      try {
+        const [sData, wData] = await Promise.all([getSchedules(), getWebhooks()]);
+        if (!cancelled) {
+          setSchedules(sData);
+          setWebhooks(wData);
+          setError(null);
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setError(err.message || 'Failed to load automation records');
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+    void fetchAutomationData();
+    return () => {
+      cancelled = true;
+    };
   }, [activeEnvironment]);
 
   // Live validation for cron expressions
   useEffect(() => {
     if (!schedCron.trim()) {
-      setCronValidation(null);
       return;
     }
     const timer = setTimeout(async () => {
@@ -160,7 +182,10 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
 
   const handleCreateScheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!schedName.trim() || !schedWorkflow) return;
+    if (!schedName.trim() || !schedWorkflow) {
+      setError('Please provide a schedule name and select a target workflow.');
+      return;
+    }
     let parsedInputs = {};
     try {
       if (schedInputs.trim()) {
@@ -230,7 +255,10 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
 
   const handleCreateWebhookSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!hookName.trim() || !hookWorkflow) return;
+    if (!hookName.trim() || !hookWorkflow) {
+      setError('Please provide a webhook name and select a target workflow.');
+      return;
+    }
     let parsedParamMap = {};
     try {
       if (hookParamMap.trim()) {
@@ -262,12 +290,12 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
 
   const copyWebhookUrl = (token: string) => {
     const fullUrl = `${window.location.origin}/api/webhooks/${token}`;
-    navigator.clipboard.writeText(fullUrl);
+    navigator.clipboard.writeText(fullUrl).catch(() => {});
     setCopiedToken(token);
     setTimeout(() => setCopiedToken(null), 2000);
   };
 
-  // Format relative time helper
+  const effectiveCronValidation = schedCron.trim() ? cronValidation : null;
   const formatTime = (isoString?: string | null) => {
     if (!isoString) return 'Never';
     try {
@@ -581,9 +609,12 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                             </button>
 
                             <button
+                              type="button"
+                              disabled={isRunning}
                               onClick={() => handleDeleteSchedule(sched)}
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors disabled:opacity-50"
                               title="Delete Schedule"
+                              aria-label={`Delete schedule ${sched.name}`}
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -725,9 +756,12 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                             </button>
 
                             <button
+                              type="button"
+                              disabled={actionLoadingId === hook.id}
                               onClick={() => handleDeleteWebhook(hook)}
-                              className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors disabled:opacity-50"
                               title="Delete Webhook"
+                              aria-label={`Delete webhook ${hook.name}`}
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -744,9 +778,12 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
       )}
 
       {/* CREATE SCHEDULE MODAL */}
-      {isScheduleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl p-6 space-y-5">
+      <AccessibleModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => setIsScheduleModalOpen(false)}
+        ariaLabel="Create Scheduled Cron"
+      >
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl p-6 space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2.5">
                 <div className="p-2 rounded-lg bg-sky-500/10 text-sky-400">
@@ -760,6 +797,8 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Close create schedule modal"
                 onClick={() => setIsScheduleModalOpen(false)}
                 className="text-slate-400 hover:text-slate-200 text-lg"
               >
@@ -834,24 +873,24 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                 />
 
                 {/* Live validation feedback */}
-                {cronValidation && (
+                {effectiveCronValidation && (
                   <div className="mt-2 p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
-                    {cronValidation.valid ? (
+                    {effectiveCronValidation.valid ? (
                       <div className="space-y-1">
                         <div className="text-emerald-400 flex items-center space-x-1.5">
                           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                          <span className="font-medium">{cronValidation.human_description}</span>
+                          <span className="font-medium">{effectiveCronValidation.human_description}</span>
                         </div>
-                        {cronValidation.next_runs && cronValidation.next_runs.length > 0 && (
+                        {effectiveCronValidation.next_runs && effectiveCronValidation.next_runs.length > 0 && (
                           <div className="text-slate-400 font-mono text-[11px] pl-5">
-                            Next fire: {formatTime(cronValidation.next_runs[0])}
+                            Next fire: {formatTime(effectiveCronValidation.next_runs[0])}
                           </div>
                         )}
                       </div>
                     ) : (
                       <div className="text-rose-400 flex items-center space-x-1.5">
                         <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                        <span>Invalid expression: {cronValidation.error}</span>
+                        <span>Invalid expression: {effectiveCronValidation.error}</span>
                       </div>
                     )}
                   </div>
@@ -881,21 +920,23 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                 </button>
                 <button
                   type="submit"
-                  disabled={cronValidation?.valid === false}
+                  disabled={effectiveCronValidation?.valid === false}
                   className="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm disabled:opacity-50 transition-all"
                 >
                   Create Schedule
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </AccessibleModal>
 
       {/* CREATE WEBHOOK MODAL */}
-      {isWebhookModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl p-6 space-y-5">
+      <AccessibleModal
+        isOpen={isWebhookModalOpen}
+        onClose={() => setIsWebhookModalOpen(false)}
+        ariaLabel="Create Inbound Webhook"
+      >
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl p-6 space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2.5">
                 <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-400">
@@ -909,6 +950,8 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Close create webhook modal"
                 onClick={() => setIsWebhookModalOpen(false)}
                 className="text-slate-400 hover:text-slate-200 text-lg"
               >
@@ -997,9 +1040,8 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </AccessibleModal>
     </div>
   );
 };

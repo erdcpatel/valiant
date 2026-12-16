@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar';
 import { WorkflowsPage } from './pages/WorkflowsPage';
 import { LiveRunPage } from './pages/LiveRunPage';
@@ -20,8 +20,9 @@ import {
   setActiveApiEnvironment,
   getActiveApiEnvironment,
 } from './api';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { WorkflowSchema, WorkflowRun, UserProfile, EnvironmentInfo } from './types';
-import { RotateCw } from 'lucide-react';
+import { RotateCw, AlertTriangle, PlayCircle } from 'lucide-react';
 
 export function App() {
   const urlParams = new URLSearchParams(window.location.search);
@@ -49,6 +50,7 @@ export function App() {
       : null
   );
   const [isLoadingWorkflows, setIsLoadingWorkflows] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Environments State
   const [environments, setEnvironments] = useState<EnvironmentInfo[]>([
@@ -94,24 +96,32 @@ export function App() {
     window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
   };
 
+  const activeEnvRef = React.useRef(activeEnvironment);
+  useEffect(() => {
+    activeEnvRef.current = activeEnvironment;
+  }, [activeEnvironment]);
+
   const handleSelectEnvironment = async (envId: string) => {
     setActiveApiEnvironment(envId);
     setActiveEnvironment(envId);
+    activeEnvRef.current = envId;
     try {
       const runsData = await getRuns(50, undefined, undefined, envId);
-      setRecentRuns(runsData);
+      if (activeEnvRef.current === envId) {
+        setRecentRuns(runsData);
+      }
     } catch (e) {
       console.error('Failed to load runs for environment:', envId, e);
     }
   };
 
-  // Initial load
-  const loadInitialData = async () => {
+  // Initial load (runs once on mount)
+  const loadInitialData = useCallback(async (isCancelled?: () => boolean) => {
     try {
       const [envData, wfData, runsData, userProfile] = await Promise.all([
         getEnvironments().catch(() => null),
         getWorkflows(),
-        getRuns(50, undefined, undefined, activeEnvironment),
+        getRuns(50, undefined, undefined, activeEnvRef.current),
         getMe().catch(() => ({
           authenticated: false,
           username: 'anonymous',
@@ -119,35 +129,55 @@ export function App() {
           auth_enabled: true,
         })),
       ]);
+      if (isCancelled?.()) return;
       if (envData && envData.allowed_environments?.length > 0) {
         setEnvironments(envData.allowed_environments);
         if (envData.active_env) {
-          const resolvedEnv = initialEnvParam || activeEnvironment || envData.active_env;
+          const resolvedEnv = initialEnvParam || activeEnvRef.current || envData.active_env;
           setActiveEnvironment(resolvedEnv);
           setActiveApiEnvironment(resolvedEnv);
+          activeEnvRef.current = resolvedEnv;
         }
       }
       setWorkflows(wfData);
       setRecentRuns(runsData);
       setCurrentUser(userProfile);
-    } catch (err) {
+      setLoadError(null);
+    } catch (err: any) {
+      if (isCancelled?.()) return;
       console.error('Failed to load initial platform data:', err);
+      setLoadError(err?.message || 'Unable to connect to Valiant Engine');
     } finally {
-      setIsLoadingWorkflows(false);
+      if (!isCancelled?.()) {
+        setIsLoadingWorkflows(false);
+      }
     }
-  };
+  }, [initialEnvParam]);
 
   useEffect(() => {
-    loadInitialData();
+    let cancelled = false;
+    void loadInitialData(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [loadInitialData]);
+
+  useEffect(() => {
+    let cancelled = false;
     const interval = setInterval(async () => {
       try {
         const runsData = await getRuns(50, undefined, undefined, activeEnvironment);
-        setRecentRuns(runsData);
-      } catch (e) {
+        if (!cancelled && activeEnvRef.current === activeEnvironment) {
+          setRecentRuns(runsData);
+        }
+      } catch {
         // quiet poll fail
       }
     }, 5000);
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [activeEnvironment]);
 
   const handleTriggerRun = async (
@@ -166,7 +196,7 @@ export function App() {
       params.set('run_id', res.run_id);
       window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
       // Refresh runs list for target environment
-      getRuns(50, undefined, undefined, targetEnv).then(setRecentRuns);
+      getRuns(50, undefined, undefined, targetEnv).then(setRecentRuns).catch((e) => console.error('Failed to refresh runs:', e));
     } catch (err: any) {
       alert(`Error triggering workflow: ${err.message}`);
     }
@@ -181,7 +211,7 @@ export function App() {
       params.set('tab', 'live');
       params.set('run_id', result.run_id);
       window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
-      getRuns(50, undefined, undefined, activeEnvironment).then(setRecentRuns);
+      getRuns(50, undefined, undefined, activeEnvironment).then(setRecentRuns).catch((e) => console.error('Failed to refresh runs:', e));
     } catch (err: any) {
       alert(`Failed to resume workflow run: ${err.message}`);
     }
@@ -270,8 +300,30 @@ export function App() {
             <RotateCw className="h-8 w-8 animate-spin text-sky-500" />
             <p className="text-sm font-medium">Connecting to Valiant Engine...</p>
           </div>
+        ) : loadError ? (
+          <div
+            role="alert"
+            className="py-16 px-6 max-w-lg mx-auto my-8 rounded-2xl bg-slate-900/70 border border-rose-500/30 flex flex-col items-center text-center space-y-4"
+          >
+            <AlertTriangle className="h-8 w-8 text-rose-400" />
+            <div className="space-y-1">
+              <h2 className="text-base font-bold text-slate-100">Failed to Load Platform Data</h2>
+              <p className="text-xs text-slate-400 font-mono">{loadError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsLoadingWorkflows(true);
+                loadInitialData();
+              }}
+              className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors"
+            >
+              <RotateCw className="h-3.5 w-3.5" />
+              <span>Retry Connection</span>
+            </button>
+          </div>
         ) : (
-          <>
+          <ErrorBoundary>
             {currentTab === 'workflows' && (
               <WorkflowsPage
                 workflows={workflows}
@@ -283,9 +335,36 @@ export function App() {
 
             {currentTab === 'live' && activeRunId && (
               <LiveRunPage
+                key={activeRunId}
                 runId={activeRunId}
-                onBackToWorkflows={() => setCurrentTab('workflows')}
+                onBackToWorkflows={() => handleTabChange('workflows')}
+                onSelectRunId={(nextRunId) => {
+                  setActiveRunId(nextRunId);
+                  const params = new URLSearchParams(window.location.search);
+                  params.set('tab', 'live');
+                  params.set('run_id', nextRunId);
+                  window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
+                }}
               />
+            )}
+
+            {currentTab === 'live' && !activeRunId && (
+              <div className="py-20 px-6 max-w-lg mx-auto my-8 rounded-2xl bg-slate-900/50 border border-slate-800 flex flex-col items-center text-center space-y-4">
+                <PlayCircle className="h-9 w-9 text-slate-500" />
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-slate-100">No Active Run Selected</h2>
+                  <p className="text-xs text-slate-400">
+                    Launch a workflow from the catalog or select an execution from Run History to view live telemetry.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('workflows')}
+                  className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors"
+                >
+                  Browse Workflows
+                </button>
+              </div>
             )}
 
             {currentTab === 'history' && (
@@ -323,12 +402,13 @@ export function App() {
                 onViewRunDetail={(runId) => handleOpenComparator(runId)}
               />
             )}
-          </>
+          </ErrorBoundary>
         )}
       </main>
 
       {/* Modal for Inspecting Any Historical Run */}
       <RunDetailModal
+        key={selectedRunModal?.id ?? 'none'}
         run={selectedRunModal}
         onClose={() => setSelectedRunModal(null)}
         onResumeRun={handleResumeRun}
@@ -364,7 +444,7 @@ export function App() {
         currentUser={currentUser}
         onAuthChange={(user) => {
           setCurrentUser(user);
-          getRuns(50, undefined, undefined, activeEnvironment).then(setRecentRuns);
+          getRuns(50, undefined, undefined, activeEnvironment).then(setRecentRuns).catch((e) => console.error('Failed to refresh runs:', e));
         }}
       />
     </div>

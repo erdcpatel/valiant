@@ -20,25 +20,35 @@ import {
   ShieldCheck,
   FileText,
   Download,
+  AlertCircle,
 } from 'lucide-react';
 
 interface LiveRunPageProps {
   runId: string;
   onBackToWorkflows: () => void;
+  onSelectRunId?: (runId: string) => void;
 }
 
-export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflows }) => {
+export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflows, onSelectRunId }) => {
   const [run, setRun] = useState<WorkflowRun | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState<string | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [isCancelling, setIsCancelling] = useState(false);
   const [isResuming, setIsResuming] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const urlParams = new URLSearchParams(window.location.search);
   const initialViewMode = (urlParams.get('view') as 'dag' | 'timeline') || 'dag';
   const [viewMode, setViewMode] = useState<'dag' | 'timeline'>(initialViewMode);
   const [selectedDagStep, setSelectedDagStep] = useState<string | null>(null);
   const terminalContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   // Initial fetch and WebSocket subscription
   useEffect(() => {
@@ -66,9 +76,11 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
             }
           }
         })
-        .catch(() => {
-          if (isMounted && attempt < 20) {
-            retryTimer = setTimeout(() => fetchRunSnapshot(attempt + 1), 300);
+        .catch((err: any) => {
+          if (isMounted && attempt < 10) {
+            retryTimer = setTimeout(() => fetchRunSnapshot(attempt + 1), 350);
+          } else if (isMounted) {
+            setLoadError(err?.message || `Unable to load run '${runId}'`);
           }
         });
     };
@@ -189,9 +201,13 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
           `[${now}] ${icon} Run completed: ${wfResult.status?.toUpperCase() || 'COMPLETED'} (${wfResult.total_time || 0}s)`,
         ]);
         getRun(runId)
-          .then((fresh) => setRun(fresh))
+          .then((fresh) => {
+            if (isMounted) setRun(fresh);
+          })
           .catch(() => {
-            setRun((prev) => (prev ? { ...prev, ...wfResult } : (wfResult as any)));
+            if (isMounted) {
+              setRun((prev) => (prev ? { ...prev, ...wfResult } : (wfResult as any)));
+            }
           });
       } else if (event.event_type === 'step_waiting_approval') {
         setActiveStep(event.step_name || null);
@@ -302,8 +318,9 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
       await cancelRun(runId);
       setLogs((prev) => [...prev, `[${new Date().toLocaleTimeString()}] ⚠ Cancellation requested by user`]);
       setRun((prev) => (prev ? { ...prev, status: 'cancelled', success: false } : null));
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      alert(e?.message || 'Failed to cancel workflow run');
     } finally {
       setIsCancelling(false);
     }
@@ -315,11 +332,15 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
     try {
       const res = await resumeRun(run.id, stepName);
       if (res.run_id) {
-        const params = new URLSearchParams(window.location.search);
-        params.set('tab', 'live');
-        params.set('run_id', res.run_id);
-        window.history.pushState({}, '', `${window.location.pathname}?${params.toString()}`);
-        window.location.reload();
+        if (onSelectRunId) {
+          onSelectRunId(res.run_id);
+        } else {
+          const params = new URLSearchParams(window.location.search);
+          params.set('tab', 'live');
+          params.set('run_id', res.run_id);
+          window.history.pushState({}, '', `${window.location.pathname}?${params.toString()}`);
+          window.location.reload();
+        }
       }
     } catch (e: any) {
       alert(e.message || 'Failed to resume workflow run');
@@ -330,9 +351,10 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
 
   const handleCopyJson = () => {
     if (run) {
-      navigator.clipboard.writeText(JSON.stringify(run, null, 2));
+      navigator.clipboard.writeText(JSON.stringify(run, null, 2)).catch(() => {});
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
     }
   };
 
@@ -381,7 +403,10 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
         <div className="flex items-center space-x-3">
           <button
+            type="button"
             onClick={onBackToWorkflows}
+            aria-label="Back to workflows"
+            title="Back to workflows"
             className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -419,7 +444,7 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
               )}
             </div>
             <h2 className="text-xl font-bold text-slate-100 mt-0.5">
-              {run?.workflow_name || 'Loading Workflow...'}
+              {run?.workflow_name || (loadError ? 'Run Unavailable' : 'Loading Workflow...')}
             </h2>
 
             {/* Parent Run Indicator if Resumed */}
@@ -428,18 +453,23 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
                 <span className="px-2 py-0.5 rounded-full bg-cyan-950/80 border border-cyan-800/60 flex items-center space-x-1">
                   <Sparkles className="h-3 w-3" />
                   <span>Resumed from</span>
-                  <span
+                  <button
+                    type="button"
                     className="font-bold underline cursor-pointer hover:text-cyan-300"
                     onClick={() => {
-                      const params = new URLSearchParams(window.location.search);
-                      params.set('tab', 'live');
-                      params.set('run_id', run.parent_run_id!);
-                      window.history.pushState({}, '', `${window.location.pathname}?${params.toString()}`);
-                      window.location.reload();
+                      if (onSelectRunId) {
+                        onSelectRunId(run.parent_run_id!);
+                      } else {
+                        const params = new URLSearchParams(window.location.search);
+                        params.set('tab', 'live');
+                        params.set('run_id', run.parent_run_id!);
+                        window.history.pushState({}, '', `${window.location.pathname}?${params.toString()}`);
+                        window.location.reload();
+                      }
                     }}
                   >
                     {run.parent_run_id}
-                  </span>
+                  </button>
                   {run.resumed_from_step && <span>at "{run.resumed_from_step}"</span>}
                 </span>
               </div>
@@ -664,6 +694,19 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
                   onResumeFromStep={handleResume}
                 />
               )
+            ) : loadError ? (
+              <div role="alert" className="py-12 px-6 text-center space-y-3">
+                <AlertCircle className="h-8 w-8 text-rose-400 mx-auto" />
+                <p className="text-sm font-semibold text-slate-200">Unable to load run details</p>
+                <p className="text-xs text-slate-400 font-mono">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={onBackToWorkflows}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+                >
+                  Back to Workflows
+                </button>
+              </div>
             ) : (
               <div className="py-12 text-center text-slate-500">
                 <RotateCw className="h-6 w-6 animate-spin mx-auto mb-2 text-sky-500" />
@@ -715,7 +758,7 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
                   if (log.includes('⚡') || log.includes('Reused')) colorClass = 'text-cyan-300 font-semibold';
 
                   return (
-                    <div key={index} className={`leading-relaxed break-all ${colorClass}`}>
+                    <div key={index} className={`leading-relaxed break-words ${colorClass}`}>
                       {log}
                     </div>
                   );

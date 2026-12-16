@@ -100,6 +100,20 @@ def get_current_user(request: Request) -> Dict[str, Any]:
     }
 
 
+def require_authenticated_user(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    """Dependency that requires an authenticated user when VALIANT_AUTH_ENABLED is true."""
+    if AUTH_ENABLED and not user.get("authenticated"):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return user
+
+
+def require_operator_or_admin(user: Dict[str, Any] = Depends(require_authenticated_user)) -> Dict[str, Any]:
+    """Dependency that requires operator or admin role when VALIANT_AUTH_ENABLED is true."""
+    if AUTH_ENABLED and user.get("role") not in ("admin", "operator"):
+        raise HTTPException(status_code=403, detail="Operator or Admin role required")
+    return user
+
+
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
@@ -115,7 +129,7 @@ def login(creds: LoginRequest, response: Response):
     Hook point: replace STATIC_USERS check with external Auth API / SSO validation.
     """
     user_info = STATIC_USERS.get(creds.username)
-    if not user_info or user_info["password"] != creds.password:
+    if not user_info or not hmac.compare_digest(user_info["password"], creds.password):
         raise HTTPException(status_code=401, detail="Invalid username or password")
 
     token = _create_token(creds.username, user_info["role"])
@@ -124,7 +138,7 @@ def login(creds: LoginRequest, response: Response):
     response.set_cookie(
         key="valiant_token",
         value=token,
-        httponly=False,  # Allow frontend to inspect presence and user state
+        httponly=True,
         max_age=86400 * 7,
         path="/",
         samesite="lax"

@@ -1,15 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { WorkflowSchema, WorkflowRun } from '../types';
 import { DynamicInputForm } from '../components/DynamicInputForm';
 import { WorkflowDAG } from '../components/WorkflowDAG';
+import { AccessibleModal } from '../components/AccessibleModal';
 import {
   Layers,
   Play,
-  Clock,
   Tag,
   X,
   Search,
-  CheckCircle2,
   TrendingUp,
   Activity,
   Network,
@@ -36,35 +35,25 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
   const urlParams = new URLSearchParams(window.location.search);
   const initialModalWf = urlParams.get('modal_wf');
 
-  const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowSchema | null>(null);
+  const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowSchema | null>(() =>
+    initialModalWf && workflows[initialModalWf] ? workflows[initialModalWf] : null
+  );
   const [modalTab, setModalTab] = useState<'inputs' | 'dag'>('inputs');
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
-  const [showDefaults, setShowDefaults] = useState<boolean>(() => {
-    const saved = localStorage.getItem('valiant_show_defaults');
-    if (saved !== null) return saved === 'true';
-    const hasCustom = Object.values(workflows).some((w) => !w.is_default);
-    return !hasCustom;
+  const [showDefaultsOverride, setShowDefaultsOverride] = useState<boolean | null>(() => {
+    try {
+      const saved = localStorage.getItem('valiant_show_defaults');
+      return saved !== null ? saved === 'true' : null;
+    } catch {
+      return null;
+    }
   });
+  const hasCustomWorkflows = Object.values(workflows).some((w) => !w.is_default);
+  const showDefaults = showDefaultsOverride ?? !hasCustomWorkflows;
+  const setShowDefaults = (val: boolean) => setShowDefaultsOverride(val);
   const [isTagsExpanded, setIsTagsExpanded] = useState(false);
-
-  // If user hasn't explicitly set a preference and custom workflows are present, default to hiding templates
-  useEffect(() => {
-    const saved = localStorage.getItem('valiant_show_defaults');
-    if (saved === null) {
-      const hasCustom = Object.values(workflows).some((w) => !w.is_default);
-      if (hasCustom) {
-        setShowDefaults(false);
-      }
-    }
-  }, [workflows]);
-
-  useEffect(() => {
-    if (initialModalWf && workflows[initialModalWf]) {
-      setSelectedWorkflow(workflows[initialModalWf]);
-    }
-  }, [initialModalWf, workflows]);
 
   const workflowList = Object.values(workflows);
   const defaultCount = workflowList.filter((w) => w.is_default).length;
@@ -79,10 +68,11 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
 
   // Filter workflows by search and selected tag
   const filteredWorkflows = visibleWorkflows.filter((wf) => {
+    const q = search.toLowerCase();
     const matchesSearch =
-      wf.name.toLowerCase().includes(search.toLowerCase()) ||
-      wf.description.toLowerCase().includes(search.toLowerCase()) ||
-      wf.id.toLowerCase().includes(search.toLowerCase());
+      (wf.name || '').toLowerCase().includes(q) ||
+      (wf.description || '').toLowerCase().includes(q) ||
+      (wf.id || '').toLowerCase().includes(q);
     const matchesTag = !selectedTag || wf.tags?.includes(selectedTag);
     return matchesSearch && matchesTag;
   });
@@ -134,11 +124,12 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
       </div>
 
       {/* Catalog Search & Filter Header */}
-      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full sm:w-96">
+      <div className="flex flex-col lg:flex-row gap-4 items-start lg:items-center justify-between">
+        <div className="relative w-full lg:w-96 shrink-0">
           <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-slate-500" />
           <input
             type="text"
+            aria-label="Search workflows by name or keyword"
             placeholder="Search workflows by name or keyword..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -146,14 +137,18 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto lg:justify-end">
           {defaultCount > 0 && (
             <button
               type="button"
               onClick={() => {
                 const next = !showDefaults;
                 setShowDefaults(next);
-                localStorage.setItem('valiant_show_defaults', String(next));
+                try {
+                  localStorage.setItem('valiant_show_defaults', String(next));
+                } catch {
+                  // ignore storage errors
+                }
                 // If currently active tag belongs only to templates, clear it
                 if (selectedTag && !workflowList.some((w) => (!next ? !w.is_default : true) && w.tags?.includes(selectedTag))) {
                   setSelectedTag(null);
@@ -179,7 +174,7 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
           )}
 
           {allTags.length > 0 && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 onClick={() => setSelectedTag(null)}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
@@ -293,7 +288,7 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
                     setSelectedWorkflow(wf);
                     setModalTab('dag');
                   }}
-                  className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 hover:text-white border border-slate-700/80 transition-colors"
+                  className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 hover:text-white border border-slate-700/80 transition-colors whitespace-nowrap shrink-0"
                   title="Inspect validation rules and pipeline topology without running"
                 >
                   <Network className="h-3.5 w-3.5 text-sky-400" />
@@ -305,7 +300,7 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
                     setSelectedWorkflow(wf);
                     setModalTab('inputs');
                   }}
-                  className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/20 transition-all active:scale-95"
+                  className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/20 transition-all active:scale-95 whitespace-nowrap shrink-0"
                 >
                   <Play className="h-3.5 w-3.5 fill-white" />
                   <span>Run</span>
@@ -330,7 +325,11 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
               type="button"
               onClick={() => {
                 setShowDefaults(true);
-                localStorage.setItem('valiant_show_defaults', 'true');
+                try {
+                  localStorage.setItem('valiant_show_defaults', 'true');
+                } catch {
+                  // ignore storage errors
+                }
               }}
               className="mt-2 inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-sky-400 bg-sky-500/10 border border-sky-500/20 hover:bg-sky-500/20 transition-colors"
             >
@@ -342,8 +341,15 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
       )}
 
       {/* Run Configuration & Topology Modal */}
-      {selectedWorkflow && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
+      <AccessibleModal
+        isOpen={Boolean(selectedWorkflow)}
+        onClose={() => {
+          setSelectedWorkflow(null);
+          setModalTab('inputs');
+        }}
+        ariaLabel={selectedWorkflow ? `Launch Execution: ${selectedWorkflow.name}` : 'Launch Execution'}
+      >
+        {selectedWorkflow && (
           <div className={`relative w-full transition-all duration-300 max-h-[92vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden ${
             modalTab === 'dag' ? 'max-w-7xl 2xl:max-w-[92vw]' : 'max-w-4xl'
           }`}>
@@ -385,6 +391,8 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
                 </div>
 
                 <button
+                  type="button"
+                  aria-label="Close launch modal"
                   onClick={() => {
                     setSelectedWorkflow(null);
                     setModalTab('inputs');
@@ -399,6 +407,7 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
             <div className="flex-1 overflow-y-auto p-6">
               {modalTab === 'inputs' ? (
                 <DynamicInputForm
+                  key={`${selectedWorkflow.id}-${activeEnvironment}`}
                   fields={selectedWorkflow.inputs || []}
                   profiles={selectedWorkflow.profiles}
                   activeEnvironment={activeEnvironment}
@@ -419,8 +428,8 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
               )}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </AccessibleModal>
     </div>
   );
 };
