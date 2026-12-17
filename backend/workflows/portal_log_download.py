@@ -336,14 +336,8 @@ class PortalLogDownloadWorkflow(Workflow):
                     context.log(f"[FILTER] Applying filter query via '{filter_selector}'")
                     await page.fill(filter_selector, filter_query)
                 elif filter_query:
-                    # Narrow link/export selection by filename substring when no dedicated input exists
+                    # Narrow export trigger by filename substring and let wait_and_download wait for it
                     context.log(f"[FILTER] Matching export trigger containing '{filter_query}'")
-                    filtered = page.locator(export_selector).filter(has_text=filter_query)
-                    if await filtered.count() == 0:
-                        return self.failure(
-                            f"No export trigger matched filter_query '{filter_query}' "
-                            f"for selector '{export_selector}'."
-                        )
                     escaped_query = filter_query.replace("\\", "\\\\").replace("'", "\\'")
                     export_selector = f"{export_selector}:has-text('{escaped_query}')"
 
