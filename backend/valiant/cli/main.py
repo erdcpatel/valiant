@@ -655,15 +655,68 @@ VALIANT_WORKFLOWS_DIR=./workflows
 
 # Set to 1 to completely hide package-shipped built-in template workflows
 # VALIANT_HIDE_DEFAULTS=1
+
+# Browser automation (defaults to installed Chrome/Edge automatically)
+# VALIANT_BROWSER_CHANNEL=msedge
+# VALIANT_BROWSER_EXECUTABLE=/Applications/Island.app/Contents/MacOS/Island
+
+# Headless API-only mode (for embedding into an existing UI/app)
+# VALIANT_API_ONLY=1
+# VALIANT_API_KEY=your-service-api-key
 """
         env_file.write_text(env_content, encoding="utf-8")
 
     installed_skills: List[Path] = []
     skills_dir = target_root / ".agents" / "skills"
+    github_skills_dir = target_root / ".github" / "skills"
+    copilot_instructions_file = target_root / ".github" / "copilot-instructions.md"
     if skills:
         installed_skills = _install_bundled_skills(skills_dir, overwrite=True)
+        _install_bundled_skills(github_skills_dir, overwrite=True)
+        if not copilot_instructions_file.exists():
+            copilot_instructions_file.parent.mkdir(parents=True, exist_ok=True)
+            copilot_instructions_file.write_text(
+                """# ValiantFlow — Copilot & AI Agent Knowledge Base
 
-    skills_line = f"  Agent skills:      [cyan]{skills_dir}[/] ({len(installed_skills)} installed)\n" if skills else ""
+This project uses **ValiantFlow** (`pip install valiantflow`, module `valiantflow` / `valiant`).
+Because ValiantFlow is installed as a package, use this guide and `.github/skills/*/SKILL.md` as your reference when authoring, running, or debugging workflows.
+
+## 1. Core Imports & Workflow Authoring
+- **Imports**: `from valiantflow import Workflow, step, workflow, InputField, InputType, StepResult, WorkflowContext`
+- **Built-in Tools**: `from valiantflow import BrowserHelper, CredentialHelper, GitHelper, MavenHelper, DockerHelper`
+- **Placement**: Put domain workflows in `./workflows/*.py` (auto-discovered by `valiant list`, `valiant run`, and `valiant serve`).
+- **Return Values**: Return `self.success("msg", data=...)`, `self.failure("reason")`, or return a Polars `DataFrame` / `dict` / `str` directly.
+- **Tabular Data**: ALWAYS use **Polars** (`import polars as pl`); NEVER use Pandas. Passing a `pl.DataFrame` as `data=df` automatically creates a dual-tier Parquet artifact + interactive UI table preview.
+
+## 2. Browser & Portal Automation (No API Needed)
+- **Native-First**: `BrowserHelper.session(headless=True)` automatically uses installed **Chrome** or **Microsoft Edge** (no Chromium download required).
+- **Enterprise / Island Browser**: Set `VALIANT_BROWSER_EXECUTABLE=/path/to/island` or `VALIANT_BROWSER_CHANNEL=msedge` globally in `.env`.
+- **Recording Selectors**: Record flows with `playwright codegen <url>`, then convert sync calls to `await` inside `async with BrowserHelper.session(...) as browser:` + `await BrowserHelper.new_context(browser, record_trace=True)`.
+- **Downloads**: Use `await BrowserHelper.wait_and_download(page, trigger=..., context=context)` to save files into `.valiant/artifacts/{env}/{run_id}/`.
+- **OS Credentials**: Seed secrets once via `valiant run credential_setup --env dev --set action=set --set target=<name> --set username=<u> --set password=<p>` and retrieve via `CredentialHelper.get_credential(target, context=context, password_key="secret")`.
+
+## 3. Headless / Multi-App Embedding
+- **Standalone Headless API**: Run `valiant serve --api-only` (or set `VALIANT_API_ONLY=1`) and `VALIANT_API_KEY=...` to use Valiant behind an existing UI.
+- **Embed in FastAPI**: `from backend.valiant.api.app import mount_valiant; mount_valiant(app, prefix="/valiant")`.
+
+## 4. Essential CLI & Skills
+- `valiant list` / `valiant run <name> --env dev` / `valiant serve` / `valiant report <run_id> --open`
+- `valiant skills list` / `valiant skills show authoring-workflows`
+- Detailed guides are installed in `.github/skills/` and `.agents/skills/`:
+  - `authoring-workflows/SKILL.md`
+  - `operating-valiant/SKILL.md`
+  - `debugging-and-auditing/SKILL.md`
+  - `devops-and-data-pipelines/SKILL.md`
+""",
+                encoding="utf-8",
+            )
+
+    skills_line = (
+        f"  Agent skills:      [cyan]{skills_dir}[/] & [cyan]{github_skills_dir}[/] ({len(installed_skills)} installed)\n"
+        f"  Copilot KB:        [cyan]{copilot_instructions_file}[/]\n"
+        if skills
+        else ""
+    )
 
     console.print(Panel(
         f"[bold green]✓ ValiantFlow project initialized successfully![/]\n\n"
