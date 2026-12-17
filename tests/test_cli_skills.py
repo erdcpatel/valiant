@@ -99,3 +99,15 @@ def test_cli_upgrade_refreshes_skills_and_copilot_kb_without_touching_workflows(
     assert "ConfigStore" in updated_kb
     assert "depends_on" in updated_kb
     assert "valiant upgrade" in updated_kb
+
+
+def test_repo_and_bundled_authoring_skill_stay_in_sync():
+    """Ensure .agents/skills and backend/valiant/skills authoring-workflows/SKILL.md never drift."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    repo_skill = (root / ".agents" / "skills" / "authoring-workflows" / "SKILL.md").read_text(encoding="utf-8")
+    bundled_skill = (root / "backend" / "valiant" / "skills" / "authoring-workflows" / "SKILL.md").read_text(encoding="utf-8")
+    assert repo_skill == bundled_skill, (
+        ".agents/skills/authoring-workflows/SKILL.md and backend/valiant/skills/authoring-workflows/SKILL.md are out of sync!"
+    )
