@@ -332,18 +332,18 @@ class PortalLogDownloadWorkflow(Workflow):
                     )
 
                 filter_selector = str(context.get("filter_selector") or "").strip()
+                download_trigger: Any = export_selector
                 if filter_query and filter_selector:
                     context.log(f"[FILTER] Applying filter query via '{filter_selector}'")
                     await page.fill(filter_selector, filter_query)
                 elif filter_query:
-                    # Narrow export trigger by filename substring and let wait_and_download wait for it
+                    # Narrow export trigger via Playwright Locator so comma-separated selectors and special characters work safely
                     context.log(f"[FILTER] Matching export trigger containing '{filter_query}'")
-                    escaped_query = filter_query.replace("\\", "\\\\").replace("'", "\\'")
-                    export_selector = f"{export_selector}:has-text('{escaped_query}')"
+                    download_trigger = page.locator(export_selector).filter(has_text=filter_query)
 
                 download_meta = await BrowserHelper.wait_and_download(
                     page,
-                    trigger=export_selector,
+                    trigger=download_trigger,
                     context=context,
                 )
             finally:

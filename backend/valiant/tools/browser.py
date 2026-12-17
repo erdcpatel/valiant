@@ -335,7 +335,7 @@ class BrowserHelper:
     async def wait_and_download(
         cls,
         page: Any,
-        trigger: str,
+        trigger: Any,
         save_as: Optional[Union[str, Path]] = None,
         artifacts_dir: Optional[Union[str, Path]] = None,
         env: Optional[str] = None,
@@ -344,13 +344,17 @@ class BrowserHelper:
         context: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """
-        Click ``trigger`` inside ``page.expect_download()`` and save the file to ``save_as``
+        Click ``trigger`` (CSS/Playwright selector string or Playwright ``Locator``)
+        inside ``page.expect_download()`` and save the file to ``save_as``
         or the run artifacts directory (``.valiant/artifacts/{env}/{run_id}/``).
         """
-        cls._log_safe(context, f"[BROWSER] Triggering download via selector '{trigger}'")
+        cls._log_safe(context, f"[BROWSER] Triggering download via '{trigger}'")
         try:
             async with page.expect_download(timeout=timeout) as download_info:
-                await page.click(trigger, timeout=timeout)
+                if isinstance(trigger, str):
+                    await page.click(trigger, timeout=timeout)
+                else:
+                    await trigger.first.click(timeout=timeout)
 
             download = await download_info.value
             suggested = getattr(download, "suggested_filename", None) or "download.bin"
