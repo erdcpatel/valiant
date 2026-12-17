@@ -394,6 +394,76 @@ curr_image = docker.get_base_image()
 docker.update_base_image("eclipse-temurin:21-jre-alpine")
 ```
 
+### Browser Portal Automation (`BrowserHelper` & `CredentialHelper`)
+Automate web portals without APIs using deterministic Playwright async flows and OS-native secret retrieval (Windows Credential Manager via `keyring`, macOS Keychain, or Linux Secret Service). One-time setup: `pip install playwright keyring && playwright install chromium`.
+
+- **Four Auth Modes**:
+  1. `none`: Public site checks via `BrowserHelper.goto_and_check(page, url)`.
+  2. `form`: Manual `username`/`password` inputs via `BrowserHelper.login_form(...)`.
+  3. `credential_manager`: Fully unattended runs pulling `(username, password)` from Windows Credential Manager (`cmdkey /generic:<target> /user:<u> /pass:<p>` or `valiant run credential_setup ...`) via `CredentialHelper.get_credential(target, context=context, password_key="portal_password")`.
+  4. `sso`: Windows Integrated Auth (NTLM/Kerberos) by launching with `BrowserHelper.session(headless=True, channel="msedge")` (or `"chrome"`).
+- **Session Reuse & Artifacts**: Persist login sessions via `BrowserHelper.save_auth_state(ctx, ".valiant/auth/{portal}.json")` and reload with `BrowserHelper.new_context(browser, storage_state=...)`. Downloads save to `.valiant/artifacts/{env}/{run_id}/` by default, and failures automatically capture a screenshot and Playwright trace into the run artifacts directory.
+
+```python
+import asyncio
+from pathlib import Path
+from backend.valiant import BrowserHelper, CredentialHelper, Workflow, step, workflow
+
+@workflow(name="portal_export", description="Unattended portal login, filter, download, and parallel audit")
+class PortalExportWorkflow(Workflow):
+    @step("Login, Filter & Export", order=1)
+    async def export_report(self, context):
+        auth_state = Path(".valiant/auth/portal.example.com.json")
+        # Fetch credentials from Windows Credential Manager / OS keyring (auto-masked in context & logs)
+        username, password = CredentialHelper.get_credential(
+            "portal.example.com",
+            context=context,
+            password_key="portal_password",
+        )
+        # Use channel="msedge" for Windows Integrated Auth (SSO)
+        async with BrowserHelper.session(headless=True) as browser:
+            browser_ctx = await BrowserHelper.new_context(
+                browser, storage_state=auth_state, record_trace=True
+            )
+            try:
+                page = await browser_ctx.new_page()
+                if not auth_state.exists():
+                    await BrowserHelper.login_form(
+                        page,
+                        url="https://portal.example.com/login",
+                        username=username,
+                        password=password,
+                        selectors={
+                            "username": "#username",
+                            "password": "#password",
+                            "submit": "button[type='submit']",
+                            "post_login_selector": ".dashboard",
+                        },
+                        context=context,
+                    )
+                    await BrowserHelper.save_auth_state(browser_ctx, auth_state)
+
+                await page.fill("#filter-input", "status:failed")
+                # Wraps page.expect_download() and saves to .valiant/artifacts/{env}/{run_id}/
+                dl = await BrowserHelper.wait_and_download(page, trigger="#export-csv", context=context)
+                return self.success(f"Downloaded {dl['filename']}", data=dl)
+            finally:
+                await browser_ctx.close()
+
+    @step("Parallel Site Audit", order=2)
+    async def parallel_audit(self, context):
+        async with BrowserHelper.session(headless=True) as browser:
+            async def check(url: str):
+                ctx = await BrowserHelper.new_context(browser, record_trace=True)
+                try:
+                    return await BrowserHelper.goto_and_check(await ctx.new_page(), url, context=context)
+                finally:
+                    await ctx.close()
+
+            results = await asyncio.gather(check("https://example.com"), check("https://status.example.com"))
+            return self.success(f"Checked {len(results)} sites", data={"results": results})
+```
+
 ---
 
 ## 7. Built-in Templates & Client Catalog Isolation

@@ -28,6 +28,8 @@ from .core.registry import registry, WorkflowRegistry
 from .tools.git import GitHelper
 from .tools.maven import MavenHelper
 from .tools.docker import DockerHelper
+from .tools.browser import BrowserHelper
+from .tools.credentials import CredentialHelper
 
 __all__ = [
     "__version__",
@@ -52,4 +54,6 @@ __all__ = [
     "GitHelper",
     "MavenHelper",
     "DockerHelper",
+    "BrowserHelper",
+    "CredentialHelper",
 ]
