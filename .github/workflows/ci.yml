@@ -25,6 +25,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .
           pip install pytest httpx
+          playwright install chromium
 
       - name: Run Pytest test suite
         run: |
@@ -96,3 +97,10 @@ jobs:
       - name: Validate distribution metadata with Twine
         run: |
           twine check dist/*
+
+      - name: Smoke test wheel install in clean venv
+        run: |
+          python -m venv /tmp/wheel_smoke
+          /tmp/wheel_smoke/bin/pip install dist/*.whl
+          /tmp/wheel_smoke/bin/python -c "import valiant, playwright, keyring; print('Imports OK:', valiant.__version__)"
+          /tmp/wheel_smoke/bin/valiant --help > /dev/null

@@ -368,11 +368,14 @@ def start_server(
     strict_port: bool = typer.Option(False, "--strict-port", help="Do not attempt to auto-select next available port if busy"),
     reload: bool = typer.Option(False, "--reload", help="Enable hot reload"),
     directory: Optional[str] = typer.Option(None, "--dir", "-d", help="Directory or file containing workflows"),
-    include_defaults: bool = typer.Option(True, "--defaults/--no-defaults", help="Include built-in template workflows in dashboard")
+    include_defaults: bool = typer.Option(True, "--defaults/--no-defaults", help="Include built-in template workflows in dashboard"),
+    api_only: bool = typer.Option(False, "--api-only", help="Run headless API-only without serving the built-in Web UI")
 ):
     """Launch the Valiant FastAPI service and Web UI with smart port resolution."""
     if not include_defaults:
         os.environ["VALIANT_HIDE_DEFAULTS"] = "1"
+    if api_only:
+        os.environ["VALIANT_API_ONLY"] = "1"
 
     if directory:
         os.environ["VALIANT_WORKFLOWS_DIR"] = str(Path(directory).resolve())
