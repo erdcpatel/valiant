@@ -394,6 +394,115 @@ curr_image = docker.get_base_image()
 docker.update_base_image("eclipse-temurin:21-jre-alpine")
 ```
 
+### Browser Portal Automation (`BrowserHelper` & `CredentialHelper`)
+Automate web portals without APIs using deterministic Playwright async flows and OS-native secret retrieval (Windows Credential Manager via `keyring`, macOS Keychain, or Linux Secret Service). One-time setup: `pip install playwright keyring && playwright install chromium`.
+
+- **Four Auth Modes**:
+  1. `none`: Public site checks via `BrowserHelper.goto_and_check(page, url)`.
+  2. `form`: Manual `username`/`password` inputs via `BrowserHelper.login_form(...)`.
+  3. `credential_manager`: Fully unattended runs pulling `(username, password)` from Windows Credential Manager (`cmdkey /generic:<target> /user:<u> /pass:<p>` or `valiant run credential_setup ...`) via `CredentialHelper.get_credential(target, context=context, password_key="portal_password")`.
+  4. `sso`: Windows Integrated Auth (NTLM/Kerberos) by launching with `BrowserHelper.session(headless=True, channel="msedge")` (or `"chrome"`).
+- **Session Reuse & Artifacts**: Persist login sessions via `BrowserHelper.save_auth_state(ctx, ".valiant/auth/{portal}.json")` and reload with `BrowserHelper.new_context(browser, storage_state=...)`. Downloads save to `.valiant/artifacts/{env}/{run_id}/` by default, and failures automatically capture a screenshot and Playwright trace into the run artifacts directory.
+
+```python
+import asyncio
+from pathlib import Path
+from backend.valiant import BrowserHelper, CredentialHelper, Workflow, step, workflow
+
+@workflow(name="portal_export", description="Unattended portal login, filter, download, and parallel audit")
+class PortalExportWorkflow(Workflow):
+    @step("Login, Filter & Export", order=1)
+    async def export_report(self, context):
+        auth_state = Path(".valiant/auth/portal.example.com.json")
+        # Fetch credentials from Windows Credential Manager / OS keyring (auto-masked in context & logs)
+        username, password = CredentialHelper.get_credential(
+            "portal.example.com",
+            context=context,
+            password_key="portal_password",
+        )
+        # Use channel="msedge" for Windows Integrated Auth (SSO)
+        async with BrowserHelper.session(headless=True) as browser:
+            browser_ctx = await BrowserHelper.new_context(
+                browser, storage_state=auth_state, record_trace=True
+            )
+            try:
+                page = await browser_ctx.new_page()
+                if not auth_state.exists():
+                    await BrowserHelper.login_form(
+                        page,
+                        url="https://portal.example.com/login",
+                        username=username,
+                        password=password,
+                        selectors={
+                            "username": "#username",
+                            "password": "#password",
+                            "submit": "button[type='submit']",
+                            "post_login_selector": ".dashboard",
+                        },
+                        context=context,
+                    )
+                    await BrowserHelper.save_auth_state(browser_ctx, auth_state)
+
+                await page.fill("#filter-input", "status:failed")
+                # Wraps page.expect_download() and saves to .valiant/artifacts/{env}/{run_id}/
+                dl = await BrowserHelper.wait_and_download(page, trigger="#export-csv", context=context)
+                return self.success(f"Downloaded {dl['filename']}", data=dl)
+            finally:
+                await browser_ctx.close()
+
+    @step("Parallel Site Audit", order=2)
+    async def parallel_audit(self, context):
+        async with BrowserHelper.session(headless=True) as browser:
+            async def check(url: str):
+                ctx = await BrowserHelper.new_context(browser, record_trace=True)
+                try:
+                    return await BrowserHelper.goto_and_check(await ctx.new_page(), url, context=context)
+                finally:
+                    await ctx.close()
+
+            results = await asyncio.gather(check("https://example.com"), check("https://status.example.com"))
+            return self.success(f"Checked {len(results)} sites", data={"results": results})
+```
+
+### Recording Selectors with `playwright codegen` (End-to-End Guide)
+
+When automating a new web portal (such as ELK/Kibana, Jenkins, Splunk, or an internal admin portal), you do not need to inspect HTML manually or guess CSS selectors:
+
+1. **One-Time Setup**:
+   ```bash
+   pip install playwright keyring
+   playwright install chromium
+   ```
+2. **Record Your Manual Flow**:
+   Launch Playwright's interactive recorder against your target URL:
+   ```bash
+   playwright codegen https://datatables.net/examples/buttons/html5/simple.html
+   ```
+   Perform the exact steps in the Chromium window (e.g., type a search filter, click Export/CSV). Copy the generated Python snippet from the Playwright Inspector window. **Security note:** Before sharing or pasting a recorded snippet into an AI agent, redact any typed passwords or tokens (replace them with placeholders) so secrets never leave your machine.
+3. **Use the `authoring-workflows` Skill with an AI Agent (or Convert Manually)**:
+   You can paste your sanitized `playwright codegen` snippet directly to an AI coding agent and ask:
+   > *"Using the `authoring-workflows` skill, convert this `playwright codegen` script into a Valiant workflow in `backend/workflows/` with parameterized inputs, `CredentialHelper` (if login is needed), `BrowserHelper.wait_and_download`, and Polars CSV preview."*
+4. **Conversion Checklist (Sync Codegen → Async Valiant Workflow)**:
+   - Replace `sync_playwright` browser setup with `async with BrowserHelper.session(headless=headless) as browser:` and `await BrowserHelper.new_context(browser, record_trace=True)`.
+   - Keep the recorded `page.get_by_role(...)` / `page.locator(...)` calls and prefix them with `await`.
+   - Replace hardcoded filter strings with workflow inputs (`context.get("search_query")`).
+   - For portals requiring login, seed credentials once via the Valiant Web UI `credential_setup` workflow form (or OS Credential Manager GUI) so passwords are not stored in shell command history, and retrieve them via `CredentialHelper.get_credential(...)`.
+   - Pass the download button `Locator` directly to `await BrowserHelper.wait_and_download(page, trigger=page.get_by_role("button", name="CSV"), context=context)` so files save to `.valiant/artifacts/{env}/{run_id}/`.
+   - If the downloaded file is CSV/Parquet/JSON, load it with Polars (`pl.read_csv(dl["path"])`) and return `self.success(..., data=df)` for instant UI table preview.
+5. **Test & Debug**:
+   - Run headed first (`--set headless=false`) to watch the browser steps:
+     ```bash
+     valiant run datatables_filtered_export --env dev --set search_query=London --set headless=false
+     ```
+   - On any failure, `BrowserHelper` saves a `.png` screenshot and `_trace.zip` in `.valiant/artifacts/{env}/{run_id}/`. Replay traces with:
+     ```bash
+     playwright show-trace .valiant/artifacts/dev/<run_id>/<trace>.zip
+     ```
+6. **Reference Templates**:
+   - `backend/workflows/datatables_filtered_export.py` (public filter + CSV download + Polars preview)
+   - `backend/workflows/portal_log_download.py` (4 auth modes, session reuse, parallel multi-site audit)
+   - `backend/workflows/credential_setup.py` (OS credential store setup)
+
 ---
 
 ## 7. Built-in Templates & Client Catalog Isolation
@@ -402,6 +511,7 @@ When ValiantFlow is installed or cloned, default workflows in `backend/workflows
 - **`compact_micro_workflow.py`**: Reference for ultra-minimal functional micro-workflows (`wf = workflow(...)`), direct parameter injection, auto step sequencing, and Polars DataFrame auto-wrapping.
 - **`bom_test_automation.py`**: Reference for multi-repo Git/Maven/Docker upgrade automation, desktop `context.exec`, deployment polling, dual approvals, and `mock_mode` testing.
 - **`sql_query_analytics.py`**: Reference for Polars DataFrame integration, SQL querying, and Parquet caching.
+- **`datatables_filtered_export.py`**: Reference for converting a `playwright codegen` recording into a parameterized filter + CSV download + Polars preview workflow.
 - **`infrastructure_deployment.py`**: Reference for Human-in-the-Loop approval breakpoints and governance trails.
 - **`api_failure_demo.py`**: Reference for error handling, diagnostics, and Smart Resumption.
 - **`demo.py`**: Reference for inputs, conditional branches, and metrics.

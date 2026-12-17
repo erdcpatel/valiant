@@ -13,4 +13,5 @@ All AI assistants, including GitHub Copilot, must adhere to the core architectur
 6. **Self-Contained Reports**: HTML reports generated via `backend/valiant/core/report.py` must remain 100% self-contained with browser-native `@media print` styling (no external CDNs, no third-party PDF binaries).
 7. **Cross-Platform Compatibility**: Always use `pathlib.Path` and `.as_posix()` for file URLs and SQLite engine paths; ensure all file operations specify `encoding="utf-8"`.
 8. **Pydantic v2**: Use `model_dump()`, `model_validate()`, and `Field()`; never use deprecated Pydantic v1 `.dict()`.
-9. **Commands & Build**: Refer to [`AGENTS.md`](../AGENTS.md) for official CLI, test, and frontend build commands.
+9. **Built-in Automation Tools**: Prefer reusable helpers in `backend/valiant/tools/`: `GitHelper`, `MavenHelper`, `DockerHelper`, `BrowserHelper` (deterministic Playwright async), and `CredentialHelper` (OS credential store via `keyring`).
+10. **Commands & Build**: Refer to [`AGENTS.md`](../AGENTS.md) for official CLI, test, and frontend build commands.

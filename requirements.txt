@@ -10,3 +10,6 @@ websockets>=12.0
 pyyaml>=6.0
 croniter>=2.0.0
 polars>=1.0.0
+# Browser & portal automation (one-time browser binary setup: playwright install chromium)
+playwright>=1.40.0
+keyring>=24.0
