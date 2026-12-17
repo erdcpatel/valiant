@@ -7,6 +7,7 @@ import {
   RunComparisonResult,
   ScheduleConfig,
   WebhookConfig,
+  CredentialEntry,
 } from './types';
 
 const API_BASE = '/api';
@@ -573,5 +574,61 @@ export function getRunLogUrl(runId: string, download: boolean = false, env?: str
   if (download) url.searchParams.set('download', 'true');
   if (targetEnv) url.searchParams.set('env', targetEnv);
   return url.toString();
+}
+
+export async function listCredentials(): Promise<CredentialEntry[]> {
+  const res = await fetch(`${API_BASE}/credentials`, {
+    headers: getEnvHeaders(),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to load credentials (${res.status})`);
+  }
+  const body = await res.json();
+  return body.data || [];
+}
+
+export async function saveCredential(payload: {
+  target: string;
+  username: string;
+  password: string;
+}): Promise<{ target: string; username: string }> {
+  const res = await fetch(`${API_BASE}/credentials`, {
+    method: 'POST',
+    headers: getEnvHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `Failed to save credential (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function checkCredential(target: string, username?: string): Promise<CredentialEntry> {
+  const url = new URL(`${window.location.origin}${API_BASE}/credentials/${encodeURIComponent(target)}/check`);
+  if (username) url.searchParams.set('username', username);
+  const res = await fetch(url.toString(), {
+    method: 'POST',
+    headers: getEnvHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `Failed to verify credential (${res.status})`);
+  }
+  const body = await res.json();
+  return body.data;
+}
+
+export async function deleteCredential(target: string, username?: string): Promise<void> {
+  const url = new URL(`${window.location.origin}${API_BASE}/credentials/${encodeURIComponent(target)}`);
+  if (username) url.searchParams.set('username', username);
+  const res = await fetch(url.toString(), {
+    method: 'DELETE',
+    headers: getEnvHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `Failed to delete credential (${res.status})`);
+  }
 }
 

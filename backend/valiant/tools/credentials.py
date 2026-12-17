@@ -7,7 +7,14 @@ Uses the ``keyring`` library (MIT license):
 - macOS: Keychain
 - Linux: Secret Service / KWallet
 """
-from typing import Any, Optional, Tuple
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+
+DEFAULT_CREDENTIALS_INDEX = ".valiant/credentials.json"
 
 
 class CredentialStoreUnavailableError(RuntimeError):
@@ -31,6 +38,47 @@ class CredentialHelper:
                 "The 'keyring' package is not installed. "
                 "Install it with: pip install keyring>=24.0"
             ) from exc
+
+    @staticmethod
+    def _index_path() -> Path:
+        configured = os.environ.get("VALIANT_CREDENTIALS_INDEX", "").strip()
+        return Path(configured) if configured else Path(DEFAULT_CREDENTIALS_INDEX)
+
+    @classmethod
+    def _load_index(cls) -> Dict[str, Dict[str, str]]:
+        path = cls._index_path()
+        if not path.exists():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    @classmethod
+    def _save_index(cls, data: Dict[str, Dict[str, str]]) -> None:
+        path = cls._index_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+        if os.name != "nt" and path.exists():
+            os.chmod(path, 0o600)
+
+    @classmethod
+    def _record_index(cls, target: str, username: str) -> None:
+        index = cls._load_index()
+        index[target] = {
+            "target": target,
+            "username": username,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        cls._save_index(index)
+
+    @classmethod
+    def _remove_index(cls, target: str) -> None:
+        index = cls._load_index()
+        if target in index:
+            del index[target]
+            cls._save_index(index)
 
     @staticmethod
     def _log_safe(context: Optional[Any], message: str, stream: str = "stdout") -> None:
@@ -107,10 +155,8 @@ class CredentialHelper:
                 f"No credential found in OS credential store for target '{cleaned_target}'. "
                 f"Seed it on Windows with:\n"
                 f"  cmdkey /generic:{cleaned_target} /user:<username> /pass:<password>\n"
-                f"Or run the Valiant setup workflow:\n"
-                f"  valiant run credential_setup --env dev "
-                f"--set action=set --set target={cleaned_target} "
-                f"--set username=<username> --set password=<password>"
+                f"Or run the Valiant CLI:\n"
+                f"  valiant credentials set {cleaned_target} --username <username>"
             )
 
         if context is not None and password_key:
@@ -156,6 +202,7 @@ class CredentialHelper:
                 f"Failed to store credential for target '{cleaned_target}': {exc}"
             ) from exc
 
+        cls._record_index(cleaned_target, cleaned_user)
         cls._log_safe(
             context,
             f"[CREDENTIALS] Stored credential for target '{cleaned_target}' (username: '{cleaned_user}').",
@@ -165,14 +212,18 @@ class CredentialHelper:
     def delete_credential(
         cls,
         target: str,
-        username: str,
+        username: Optional[str] = None,
         context: Optional[Any] = None,
     ) -> None:
-        """Remove a stored credential from the OS credential store."""
+        """Remove a stored credential from the OS credential store and metadata index."""
         cleaned_target = (target or "").strip()
-        cleaned_user = (username or "").strip()
         if not cleaned_target:
             raise ValueError("Credential target name must be a non-empty string.")
+
+        cleaned_user = (username or "").strip()
+        if not cleaned_user:
+            indexed = cls._load_index().get(cleaned_target)
+            cleaned_user = (indexed or {}).get("username", "").strip()
         if not cleaned_user:
             raise ValueError("Username must be a non-empty string.")
 
@@ -200,7 +251,71 @@ class CredentialHelper:
                 f"Failed to delete credential for target '{cleaned_target}': {exc}"
             ) from exc
 
+        cls._remove_index(cleaned_target)
         cls._log_safe(
             context,
             f"[CREDENTIALS] Deleted credential for target '{cleaned_target}' (username: '{cleaned_user}').",
         )
+
+    @classmethod
+    def check_credential(
+        cls,
+        target: str,
+        username: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Verify whether a credential exists in the OS credential store without returning
+        the password value.
+        """
+        cleaned_target = (target or "").strip()
+        if not cleaned_target:
+            raise ValueError("Credential target name must be a non-empty string.")
+
+        indexed = cls._load_index().get(cleaned_target)
+        lookup_user = (username or "").strip() or (indexed or {}).get("username") or None
+
+        try:
+            resolved_user, _ = cls.get_credential(cleaned_target, username=lookup_user)
+            return {
+                "target": cleaned_target,
+                "username": resolved_user,
+                "available": True,
+                "error": None,
+            }
+        except CredentialNotFoundError:
+            return {
+                "target": cleaned_target,
+                "username": lookup_user or "",
+                "available": False,
+                "error": "Not found in OS credential store",
+            }
+        except CredentialStoreUnavailableError as exc:
+            return {
+                "target": cleaned_target,
+                "username": lookup_user or "",
+                "available": False,
+                "error": str(exc),
+            }
+
+    @classmethod
+    def list_credentials(cls) -> List[Dict[str, Any]]:
+        """
+        List registered credential targets from ``.valiant/credentials.json`` along with
+        live OS credential store availability (never returns passwords).
+        """
+        index = cls._load_index()
+        items: List[Dict[str, Any]] = []
+        for target in sorted(index.keys()):
+            entry = index[target]
+            username = str(entry.get("username") or "")
+            status = cls.check_credential(target, username=username or None)
+            items.append(
+                {
+                    "target": target,
+                    "username": status["username"] or username,
+                    "updated_at": entry.get("updated_at"),
+                    "available": status["available"],
+                    "error": status["error"],
+                }
+            )
+        return items

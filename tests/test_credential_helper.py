@@ -87,7 +87,7 @@ def test_get_credential_not_found_raises_with_cmdkey_guidance():
     msg = str(exc_info.value)
     assert "missing.portal.local" in msg
     assert "cmdkey /generic:missing.portal.local" in msg
-    assert "credential_setup" in msg
+    assert "valiant credentials set missing.portal.local" in msg
 
 
 def test_missing_keyring_package_raises_unavailable_error():
@@ -138,34 +138,83 @@ def test_delete_credential_success_and_not_found():
             CredentialHelper.delete_credential("the-internet", "tomsmith")
 
 
-@pytest.mark.anyio
-async def test_credential_setup_workflow_executes_and_masks_secret(tmp_path, monkeypatch):
-    monkeypatch.setenv("VALIANT_LOGS_DIR", str(tmp_path / "logs"))
-    secret_pw = "WorkflowSecret#777"
+def test_list_check_and_api_credentials_never_expose_password(tmp_path, monkeypatch):
+    """Verify CredentialHelper index, /api/credentials REST routes, and valiant credentials CLI."""
+    from fastapi.testclient import TestClient
+    from typer.testing import CliRunner
+    from backend.valiant.api.app import app as api_app
+    from backend.valiant.cli.main import app as cli_app
 
-    reg = WorkflowRegistry()
-    reg.discover()
-    assert "credential_setup" in reg.list_workflows(include_defaults=True)
+    index_file = tmp_path / "credentials.json"
+    monkeypatch.setenv("VALIANT_CREDENTIALS_INDEX", str(index_file))
+    secret_pw = "SuperSecret#999"
 
-    wf_cls = reg.get("credential_setup")
-    wf = wf_cls()
-    inputs_by_name = {f.name: f for f in wf.inputs()}
-    assert inputs_by_name["password"].type == InputType.PASSWORD
-    assert inputs_by_name["password"].sensitive is True
+    store = {}
+
+    class FakeCred:
+        def __init__(self, u, p):
+            self.username = u
+            self.password = p
 
     mock_kr = MagicMock()
-    with patch.object(CredentialHelper, "_import_keyring", return_value=mock_kr):
-        runner = WorkflowRunner(workflow=wf, run_id="run_wf_cred", environment="dev")
-        result = await runner.run(
-            inputs={
-                "action": "set",
-                "target": "the-internet",
-                "username": "tomsmith",
-                "password": secret_pw,
-            }
-        )
+    mock_kr.errors = SimpleNamespace(PasswordDeleteError=KeyError)
+    mock_kr.set_password.side_effect = lambda t, u, p: store.__setitem__((t, u), p)
+    mock_kr.get_credential.side_effect = lambda t, u=None: next(
+        (FakeCred(user, pw) for (tgt, user), pw in store.items() if tgt == t and (u is None or user == u)),
+        None,
+    )
+    mock_kr.get_password.side_effect = lambda t, u: store.get((t, u))
+    mock_kr.delete_password.side_effect = lambda t, u: store.pop((t, u))
 
-    assert result.status == "completed"
-    mock_kr.set_password.assert_called_once_with("the-internet", "tomsmith", secret_pw)
-    assert result.context.get("password") == "********"
-    assert secret_pw not in str(result.model_dump())
+    with patch.object(CredentialHelper, "_import_keyring", return_value=mock_kr):
+        # 1. REST API: POST -> GET -> POST /check -> DELETE
+        with TestClient(api_app) as client:
+            res_post = client.post(
+                "/api/credentials",
+                json={"target": "elk-kibana", "username": "elastic", "password": secret_pw},
+            )
+            assert res_post.status_code == 200
+            assert secret_pw not in res_post.text
+
+            # Index file must never contain password
+            assert index_file.exists()
+            assert secret_pw not in index_file.read_text(encoding="utf-8")
+
+            res_list = client.get("/api/credentials")
+            assert res_list.status_code == 200
+            items = res_list.json()["data"]
+            assert len(items) == 1
+            assert items[0]["target"] == "elk-kibana"
+            assert items[0]["username"] == "elastic"
+            assert items[0]["available"] is True
+            assert secret_pw not in res_list.text
+
+            res_check = client.post("/api/credentials/elk-kibana/check")
+            assert res_check.status_code == 200
+            assert res_check.json()["data"]["available"] is True
+            assert secret_pw not in res_check.text
+
+            res_del = client.delete("/api/credentials/elk-kibana")
+            assert res_del.status_code == 200
+            assert client.get("/api/credentials").json()["data"] == []
+
+        # 2. CLI: valiant credentials set / list / check / delete
+        cli_runner = CliRunner()
+        r_set = cli_runner.invoke(
+            cli_app,
+            ["credentials", "set", "portal-x", "--username", "alice", "--password", secret_pw],
+        )
+        assert r_set.exit_code == 0
+        assert secret_pw not in r_set.stdout
+
+        r_list = cli_runner.invoke(cli_app, ["credentials", "list"])
+        assert r_list.exit_code == 0
+        assert "portal-x" in r_list.stdout
+        assert "alice" in r_list.stdout
+
+        r_check = cli_runner.invoke(cli_app, ["credentials", "check", "portal-x"])
+        assert r_check.exit_code == 0
+
+        r_del = cli_runner.invoke(cli_app, ["credentials", "delete", "portal-x"])
+        assert r_del.exit_code == 0
+        assert CredentialHelper.list_credentials() == []

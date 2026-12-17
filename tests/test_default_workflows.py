@@ -19,9 +19,8 @@ def test_registry_marks_default_workflows():
     default_wfs = [w for w in all_wfs.values() if w.get("is_default") is True]
     assert len(default_wfs) > 0
 
-    # Filtering with include_defaults=False omits templates, but keeps operational utilities (e.g. credential_setup)
+    # Filtering with include_defaults=False omits templates
     custom_only = registry.list_workflows(include_defaults=False)
-    assert "credential_setup" in custom_only
     for wf in custom_only.values():
         assert wf.get("is_default") is not True
 

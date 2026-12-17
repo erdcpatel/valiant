@@ -243,3 +243,11 @@ export interface WebhookConfig {
   last_triggered_at?: string | null;
   created_at: string;
 }
+
+export interface CredentialEntry {
+  target: string;
+  username: string;
+  updated_at?: string | null;
+  available: boolean;
+  error?: string | null;
+}

@@ -18,7 +18,7 @@ This workflow works out-of-the-box against ``https://the-internet.herokuapp.com`
 3. Fully unattended Windows Credential Manager / OS keyring mode (zero password inputs):
    Seed the credential once:
    - Windows: ``cmdkey /generic:the-internet /user:tomsmith /pass:SuperSecretPassword!``
-   - Cross-platform: ``valiant run credential_setup --env dev --set action=set --set target=the-internet --set username=tomsmith --set password=SuperSecretPassword!``
+   - Cross-platform: ``valiant credentials set the-internet --username tomsmith`` (or via the **Credentials** modal in the Web UI)
 
    Then run unattended:
    ``valiant run portal_log_download --env dev --set auth_mode=credential_manager --set credential_target=the-internet``

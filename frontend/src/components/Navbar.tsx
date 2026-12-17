@@ -1,5 +1,5 @@
 import React from 'react';
-import { PlayCircle, History, Layers, Zap, Terminal, User, ShieldCheck, Clock } from 'lucide-react';
+import { PlayCircle, History, Layers, Zap, Terminal, User, ShieldCheck, Clock, KeyRound } from 'lucide-react';
 import { UserProfile, EnvironmentInfo } from '../types';
 import { EnvironmentSelector } from './EnvironmentSelector';
 
@@ -9,6 +9,7 @@ interface NavbarProps {
   activeRunId?: string | null;
   currentUser: UserProfile | null;
   onOpenAuth: () => void;
+  onOpenCredentials: () => void;
   environments: EnvironmentInfo[];
   activeEnvironment: string;
   onSelectEnvironment: (env: string) => void;
@@ -20,6 +21,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeRunId,
   currentUser,
   onOpenAuth,
+  onOpenCredentials,
   environments,
   activeEnvironment,
   onSelectEnvironment,
@@ -115,6 +117,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             activeEnvironment={activeEnvironment}
             onSelectEnvironment={onSelectEnvironment}
           />
+
+          <button
+            type="button"
+            onClick={onOpenCredentials}
+            title="OS Credential Store"
+            className="hidden md:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <KeyRound className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+            <span className="hidden xl:inline">Credentials</span>
+          </button>
 
           <a
             href="/docs"
