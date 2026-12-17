@@ -8,6 +8,8 @@ import {
   AlertCircle,
   ShieldAlert,
   RotateCcw,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 
 interface DynamicInputFormProps {
@@ -94,6 +96,15 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [selectedProfile] = useState<string>(activeEnvironment);
   const [prodConfirmed, setProdConfirmed] = useState<boolean>(false);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+
+  const primaryFields = useMemo(() => fields.filter((f) => !f.advanced), [fields]);
+  const advancedFields = useMemo(() => fields.filter((f) => !!f.advanced), [fields]);
+  const hasAdvancedError = useMemo(
+    () => advancedFields.some((f) => !!errors[f.name]),
+    [advancedFields, errors]
+  );
+  const isAdvancedExpanded = showAdvanced || hasAdvancedError;
 
   // Persist non-sensitive remembered inputs in browser localStorage
   useEffect(() => {
@@ -256,9 +267,8 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
         <div className="p-6 text-center text-slate-400 bg-slate-900/40 rounded-xl border border-slate-800">
           <p className="text-sm">This workflow requires no additional parameters.</p>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {fields.map((field) => {
+      ) : (() => {
+        const renderField = (field: InputFieldSchema) => {
             const isError = !!errors[field.name];
             const inputId = `input-${field.name}`;
             const fieldLabel = field.label || field.name;
@@ -420,9 +430,47 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
                 )}
               </div>
             );
-          })}
-        </div>
-      )}
+        };
+
+        return (
+          <div className="space-y-5">
+            {primaryFields.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {primaryFields.map(renderField)}
+              </div>
+            )}
+
+            {advancedFields.length > 0 && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/40 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((prev) => !prev)}
+                  aria-expanded={isAdvancedExpanded}
+                  className="w-full px-4 py-3 flex items-center justify-between text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-900/60 transition-colors"
+                >
+                  <span className="flex items-center space-x-2">
+                    {isAdvancedExpanded ? (
+                      <ChevronDown className="h-4 w-4 text-sky-400" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-slate-400" />
+                    )}
+                    <span>Additional / Advanced Parameters ({advancedFields.length})</span>
+                  </span>
+                  <span className="text-[11px] font-normal text-slate-500">
+                    {isAdvancedExpanded ? 'Hide defaults' : 'Show defaults'}
+                  </span>
+                </button>
+
+                {isAdvancedExpanded && (
+                  <div className="p-4 pt-2 border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {advancedFields.map(renderField)}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {errors._form && (
         <p className="text-xs text-rose-400 flex items-center space-x-1.5 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20">

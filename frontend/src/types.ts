@@ -22,6 +22,7 @@ export interface InputFieldSchema {
   options_source?: string | null;
   depends_on?: string | null;
   remember?: boolean;
+  advanced?: boolean;
   min_value?: number;
   max_value?: number;
   sensitive?: boolean;
@@ -266,4 +267,14 @@ export interface SharedConfigEntry {
   value: any;
   description?: string;
   updated_at?: string | null;
+}
+
+export interface RunArtifactItem {
+  name: string;
+  relative_path: string;
+  size_bytes: number;
+  extension: string;
+  modified_at: string;
+  is_previewable: boolean;
+  preview_kind: 'image' | 'text' | 'none';
 }

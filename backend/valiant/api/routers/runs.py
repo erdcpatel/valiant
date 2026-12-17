@@ -2,9 +2,17 @@
 Runs API endpoints for launching, tracking, smart-resuming, and canceling workflow executions.
 """
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request, Query, Response
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from typing import Dict, Any, Optional, List, Set
+from datetime import datetime, timezone
+from pathlib import Path
+import io
+import mimetypes
+import os
+import re
 import uuid
+import zipfile
 import asyncio
 
 from ...core.registry import registry
@@ -852,3 +860,119 @@ def get_run_log_file_endpoint(
         headers["Content-Disposition"] = f'attachment; filename="{filename}"'
 
     return Response(content=content, media_type="text/plain", headers=headers)
+
+
+_TEXT_PREVIEW_EXTS = {".csv", ".json", ".txt", ".log", ".md", ".yaml", ".yml", ".xml", ".html"}
+_IMAGE_PREVIEW_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
+
+
+def _safe_artifact_segment(value: str, fallback: str) -> str:
+    cleaned = re.sub(r"[^\w\-_.]", "_", (value or "").strip()).strip("._")
+    return cleaned or fallback
+
+
+def _resolve_run_artifacts_dir(env: str, run_id: str) -> Path:
+    base = Path(os.environ.get("VALIANT_ARTIFACT_DIR", ".valiant/artifacts"))
+    env_seg = _safe_artifact_segment(env.lower(), "dev")
+    run_seg = _safe_artifact_segment(run_id, "run_default")
+    return (base / env_seg / run_seg).resolve()
+
+
+@router.get("/{run_id}/artifacts")
+def list_run_artifacts(
+    run_id: str,
+    request: Request,
+    env: Optional[str] = Query(None),
+):
+    """List all artifact files stored under ``.valiant/artifacts/{env}/{run_id}/``."""
+    target_env = normalize_environment(env or request.headers.get("x-valiant-env") or "dev")
+    artifacts_dir = _resolve_run_artifacts_dir(target_env, run_id)
+
+    if not artifacts_dir.exists() or not artifacts_dir.is_dir():
+        return {"status": "success", "run_id": run_id, "env": target_env, "count": 0, "data": []}
+
+    items: List[Dict[str, Any]] = []
+    for file_path in sorted(artifacts_dir.rglob("*"), key=lambda p: p.as_posix()):
+        if not file_path.is_file():
+            continue
+        rel = file_path.relative_to(artifacts_dir).as_posix()
+        ext = file_path.suffix.lower()
+        stat = file_path.stat()
+        if ext in _IMAGE_PREVIEW_EXTS:
+            preview_kind = "image"
+        elif ext in _TEXT_PREVIEW_EXTS:
+            preview_kind = "text"
+        else:
+            preview_kind = "none"
+
+        items.append({
+            "name": file_path.name,
+            "relative_path": rel,
+            "size_bytes": stat.st_size,
+            "extension": ext.lstrip(".") or "file",
+            "modified_at": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
+            "is_previewable": preview_kind != "none",
+            "preview_kind": preview_kind,
+        })
+
+    return {"status": "success", "run_id": run_id, "env": target_env, "count": len(items), "data": items}
+
+
+@router.get("/{run_id}/artifacts/file")
+def get_run_artifact_file(
+    run_id: str,
+    request: Request,
+    path: str = Query(..., description="Relative artifact path within the run artifacts folder"),
+    download: bool = Query(False, description="Force file download attachment"),
+    env: Optional[str] = Query(None),
+):
+    """Serve or download an individual artifact file from ``.valiant/artifacts/{env}/{run_id}/``."""
+    target_env = normalize_environment(env or request.headers.get("x-valiant-env") or "dev")
+    artifacts_dir = _resolve_run_artifacts_dir(target_env, run_id)
+    target_file = (artifacts_dir / path).resolve()
+
+    if not target_file.is_relative_to(artifacts_dir) or not target_file.exists() or not target_file.is_file():
+        raise HTTPException(status_code=404, detail=f"Artifact '{path}' not found for run '{run_id}'")
+
+    media_type, _ = mimetypes.guess_type(target_file.name)
+    if download:
+        return FileResponse(
+            path=str(target_file),
+            media_type=media_type or "application/octet-stream",
+            filename=target_file.name,
+        )
+    return FileResponse(
+        path=str(target_file),
+        media_type=media_type or "application/octet-stream",
+    )
+
+
+@router.get("/{run_id}/artifacts/zip")
+def download_run_artifacts_zip(
+    run_id: str,
+    request: Request,
+    env: Optional[str] = Query(None),
+):
+    """Package and stream all artifacts for ``run_id`` as a single ``.zip`` archive."""
+    target_env = normalize_environment(env or request.headers.get("x-valiant-env") or "dev")
+    artifacts_dir = _resolve_run_artifacts_dir(target_env, run_id)
+
+    if not artifacts_dir.exists() or not artifacts_dir.is_dir():
+        raise HTTPException(status_code=404, detail=f"No artifacts found for run '{run_id}'")
+
+    files = [p for p in sorted(artifacts_dir.rglob("*"), key=lambda p: p.as_posix()) if p.is_file()]
+    if not files:
+        raise HTTPException(status_code=404, detail=f"No artifacts found for run '{run_id}'")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for fp in files:
+            zf.write(fp, arcname=fp.relative_to(artifacts_dir).as_posix())
+    buf.seek(0)
+
+    zip_name = f"valiant-artifacts-{run_id}-{target_env}.zip"
+    return StreamingResponse(
+        buf,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{zip_name}"'},
+    )

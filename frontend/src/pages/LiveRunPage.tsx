@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { WorkflowRun, StepResult, RunEvent } from '../types';
 import { StepTimeline } from '../components/StepTimeline';
+import { RunArtifactsPanel } from '../components/RunArtifactsPanel';
 import { WorkflowDAG } from '../components/WorkflowDAG';
 import { subscribeToRunEvents, getRun, cancelRun, resumeRun, approveStep, rejectStep, getRunReportUrl, getRunLogUrl } from '../api';
 import {
@@ -40,7 +41,7 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
   const copyTimerRef = useRef<number | null>(null);
   const urlParams = new URLSearchParams(window.location.search);
   const initialViewMode = (urlParams.get('view') as 'dag' | 'timeline') || 'dag';
-  const [viewMode, setViewMode] = useState<'dag' | 'timeline'>(initialViewMode);
+  const [viewMode, setViewMode] = useState<'dag' | 'timeline' | 'artifacts'>(initialViewMode);
   const [selectedDagStep, setSelectedDagStep] = useState<string | null>(null);
   const terminalContainerRef = useRef<HTMLDivElement>(null);
 
@@ -673,10 +674,23 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
                   <ListOrdered className="h-3.5 w-3.5" />
                   <span>Linear Timeline</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('artifacts')}
+                  className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                    viewMode === 'artifacts'
+                      ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span>Artifacts</span>
+                </button>
               </div>
             </div>
 
-            {run?.steps && run.steps.length > 0 ? (
+            {viewMode === 'artifacts' ? (
+              <RunArtifactsPanel runId={run?.id || runId} env={run?.environment} />
+            ) : run?.steps && run.steps.length > 0 ? (
               viewMode === 'dag' ? (
                 <WorkflowDAG
                   steps={run.steps}

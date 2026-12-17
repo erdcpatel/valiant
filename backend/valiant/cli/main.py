@@ -66,6 +66,8 @@ Because ValiantFlow is installed as a package, use this guide and `.github/skill
 - **Cascading / Dependent Refresh**: Set `depends_on="region"` on a child `InputField` (with `options_source="clusters_by_region"` or `options_resolver="get_clusters"`); changing the parent automatically clears and refreshes the child dropdown.
 - **Dynamic Python Resolver**: Set `options_resolver="method_name"` on `InputField` to call a sync/async workflow method (`def method_name(self, depends_value=None, env="dev", q="")`) returning `[{"value": ..., "label": ...}]`.
 - **Browser Input Memory**: Non-sensitive inputs are remembered per `(env, workflow)` in `localStorage` by default (set `remember=False` to opt out; `password`/`sensitive` fields are never saved).
+- **Collapsible Advanced Inputs**: Set `InputField(..., advanced=True)` on secondary defaults to collapse them under **Additional / Advanced Parameters** in the Run modal.
+- **Run Artifacts**: Files saved to `.valiant/artifacts/{env}/{run_id}/` can be previewed, downloaded individually, or downloaded as a `.zip` in the **Artifacts** tab (`/api/runs/{run_id}/artifacts`).
 
 ## 3. Browser & Portal Automation (No API Needed)
 - **Native-First**: `BrowserHelper.session(headless=True)` automatically uses installed **Chrome** or **Microsoft Edge** (no Chromium download required).

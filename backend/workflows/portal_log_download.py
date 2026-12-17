@@ -94,7 +94,15 @@ class PortalLogDownloadWorkflow(Workflow):
     tags = ["browser", "playwright", "portal", "automation", "credentials"]
     is_default = True
 
-    portal_url: str = "https://the-internet.herokuapp.com/login"
+    portal_url: str = InputField(
+        name="portal_url",
+        type=InputType.TEXT,
+        required=False,
+        default="https://the-internet.herokuapp.com/login",
+        label="Portal URL",
+        help_text="Target portal login or landing URL.",
+        advanced=True,
+    )
     auth_mode: Literal["none", "form", "credential_manager", "sso"] = "none"
     credential_target: str = InputField(
         name="credential_target",
@@ -110,8 +118,24 @@ class PortalLogDownloadWorkflow(Workflow):
     username: Optional[str] = ""
     password: Optional[str] = ""
     filter_query: Optional[str] = ""
-    export_selector: str = "a[href^='download/']"
-    headless: bool = True
+    export_selector: str = InputField(
+        name="export_selector",
+        type=InputType.TEXT,
+        required=False,
+        default="a[href^='download/']",
+        label="Export Selector",
+        help_text="CSS selector for the download trigger button or link.",
+        advanced=True,
+    )
+    headless: bool = InputField(
+        name="headless",
+        type=InputType.CHECKBOX,
+        required=False,
+        default=True,
+        label="Headless",
+        help_text="Run browser without a visible window.",
+        advanced=True,
+    )
 
     def setup(self, context: WorkflowContext) -> None:
         auth_mode = str(context.get("auth_mode") or "none").strip().lower()
