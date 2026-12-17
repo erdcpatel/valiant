@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ChevronDown, Search, Loader2, Check, RefreshCw } from 'lucide-react';
 import { InputFieldSchema, OptionItem } from '../types';
 import { resolveInputOptions } from '../api';
@@ -39,8 +39,13 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   const [search, setSearch] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const fetchOptions = useMemo(
-    () => async (depVal?: string) => {
+  const formValuesRef = useRef(formValues);
+  useEffect(() => {
+    formValuesRef.current = formValues;
+  }, [formValues]);
+
+  const fetchOptions = useCallback(
+    async (depVal?: string) => {
       if (!isDynamic || !workflowId) {
         setItems(staticItems);
         return;
@@ -50,7 +55,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       try {
         const resolved = await resolveInputOptions(workflowId, field.name, {
           dependsValue: depVal,
-          formValues,
+          formValues: formValuesRef.current,
           env: activeEnvironment,
         });
         setItems(resolved);
@@ -61,13 +66,33 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         setLoading(false);
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isDynamic, workflowId, field.name, activeEnvironment, parentValue, staticItems]
+    [isDynamic, workflowId, field.name, activeEnvironment, staticItems]
   );
 
   useEffect(() => {
-    void fetchOptions(parentValue);
-  }, [fetchOptions, parentValue]);
+    if (!isDynamic || !workflowId) return;
+    let cancelled = false;
+    resolveInputOptions(workflowId, field.name, {
+      dependsValue: parentValue,
+      formValues: formValuesRef.current,
+      env: activeEnvironment,
+    })
+      .then((resolved) => {
+        if (!cancelled) {
+          setItems(resolved);
+          setFetchError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setFetchError(err instanceof Error ? err.message : 'Failed to load options');
+          setItems(staticItems);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDynamic, workflowId, field.name, parentValue, activeEnvironment, staticItems]);
 
   useEffect(() => {
     const handleClickOutside = (ev: MouseEvent) => {

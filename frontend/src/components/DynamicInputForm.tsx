@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { InputFieldSchema } from '../types';
 import { SearchableSelect } from './SearchableSelect';
 import {
@@ -114,6 +114,17 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
 
   // The active environment from the top navbar is the single source of truth
   const isProd = activeEnvironment === 'prod';
+
+  // Never pass password or sensitive fields in dynamic option query strings
+  const nonSensitiveValues = useMemo(() => {
+    const safe: Record<string, any> = {};
+    fields.forEach((f) => {
+      if (f.type !== 'password' && !f.sensitive && values[f.name] !== undefined) {
+        safe[f.name] = values[f.name];
+      }
+    });
+    return safe;
+  }, [fields, values]);
 
   const handleChange = (name: string, val: any) => {
     setValues((prev) => {
@@ -279,7 +290,7 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
                       workflowId={workflowId}
                       activeEnvironment={activeEnvironment}
                       value={String(values[field.name] ?? '')}
-                      formValues={values}
+                      formValues={nonSensitiveValues}
                       isError={isError}
                       onChange={(val) => handleChange(field.name, val)}
                     />
