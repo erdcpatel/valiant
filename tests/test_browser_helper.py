@@ -141,14 +141,66 @@ async def test_new_context_loads_existing_storage_state_and_starts_trace(tmp_pat
 
 @pytest.mark.anyio
 async def test_save_auth_state_creates_parent_and_persists(tmp_path):
+    import os
+    import stat
+
     target = tmp_path / "nested" / "auth" / "portal.json"
+
+    async def fake_storage_state(path: str):
+        Path(path).write_text('{"cookies": []}', encoding="utf-8")
+
     mock_ctx = MagicMock()
-    mock_ctx.storage_state = AsyncMock()
+    mock_ctx.storage_state = AsyncMock(side_effect=fake_storage_state)
 
     saved = await BrowserHelper.save_auth_state(mock_ctx, target)
     assert saved == target
     assert target.parent.exists()
     mock_ctx.storage_state.assert_awaited_once_with(path=str(target))
+    if os.name != "nt":
+        assert stat.S_IMODE(target.stat().st_mode) == 0o600
+
+
+@pytest.mark.anyio
+async def test_launch_cancellation_stops_playwright():
+    mock_chromium = MagicMock()
+    mock_chromium.launch = AsyncMock(side_effect=asyncio.CancelledError())
+    mock_pw = MagicMock()
+    mock_pw.chromium = mock_chromium
+    mock_pw.stop = AsyncMock()
+
+    mock_factory = MagicMock()
+    mock_factory.return_value.start = AsyncMock(return_value=mock_pw)
+
+    with patch.object(BrowserHelper, "_import_async_playwright", return_value=mock_factory):
+        with pytest.raises(asyncio.CancelledError):
+            await BrowserHelper.launch()
+        mock_pw.stop.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_login_form_redacts_password_from_playwright_error(tmp_path):
+    page, _, _ = _make_mock_page()
+    secret = "TopSecretPortalPass#99"
+    page.fill = AsyncMock(
+        side_effect=[None, RuntimeError(f"Locator.fill failed for value '{secret}'")]
+    )
+    selectors = {
+        "username": "#username",
+        "password": "#password",
+        "submit": "button[type='submit']",
+    }
+
+    with pytest.raises(RuntimeError) as exc_info:
+        await BrowserHelper.login_form(
+            page,
+            url="https://portal.example.com/login",
+            username="alice",
+            password=secret,
+            selectors=selectors,
+            artifacts_dir=tmp_path,
+        )
+    assert secret not in str(exc_info.value)
+    assert "********" in str(exc_info.value)
 
 
 @pytest.mark.anyio

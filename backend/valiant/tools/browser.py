@@ -100,24 +100,25 @@ class BrowserHelper:
 
         try:
             browser = await pw.chromium.launch(**kwargs)
-        except Exception as exc:
+        except BaseException as exc:
             await pw.stop()
-            err_lower = str(exc).lower()
-            if any(
-                hint in err_lower
-                for hint in (
-                    "executable doesn't exist",
-                    "playwright install",
-                    "browserType.launch",
-                    "cannot find",
-                    "not found",
-                )
-            ):
-                raise BrowserDependencyError(
-                    "Playwright browser binaries are missing or could not launch. Run:\n"
-                    "  pip install playwright && playwright install chromium\n"
-                    f"Details: {exc}"
-                ) from exc
+            if isinstance(exc, Exception):
+                err_lower = str(exc).lower()
+                if any(
+                    hint in err_lower
+                    for hint in (
+                        "executable doesn't exist",
+                        "playwright install",
+                        "browsertype.launch",
+                        "cannot find",
+                        "not found",
+                    )
+                ):
+                    raise BrowserDependencyError(
+                        "Playwright browser binaries are missing or could not launch. Run:\n"
+                        "  pip install playwright && playwright install chromium\n"
+                        f"Details: {exc}"
+                    ) from exc
             raise
 
         setattr(browser, "_valiant_playwright", pw)
@@ -195,10 +196,12 @@ class BrowserHelper:
         browser_context: Any,
         path: Union[str, Path],
     ) -> Path:
-        """Persist browser cookies and localStorage to ``path`` for session reuse."""
+        """Persist browser cookies and localStorage to ``path`` with private file permissions."""
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         await browser_context.storage_state(path=str(target))
+        if os.name != "nt" and target.exists():
+            os.chmod(target, 0o600)
         return target
 
     @classmethod
@@ -316,13 +319,16 @@ class BrowserHelper:
                 "title": title,
                 "authenticated": True,
             }
-        except Exception:
+        except Exception as exc:
             await cls.capture_failure_artifacts(
                 page,
                 artifacts_dir=artifacts_dir,
                 label="login_form_error",
                 context=context,
             )
+            if password and password in str(exc):
+                sanitized = str(exc).replace(password, "********")
+                raise type(exc)(sanitized) from None
             raise
 
     @classmethod
