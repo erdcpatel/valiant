@@ -430,3 +430,30 @@ async def test_integration_goto_and_check_local_http_server(tmp_path):
                     await browser_ctx.close()
         finally:
             httpd.shutdown()
+
+
+@pytest.mark.anyio
+async def test_capture_failure_artifacts_unique_filenames(tmp_path):
+    """Concurrent or rapid calls to capture_failure_artifacts must not overwrite each other."""
+
+    class _FakePage:
+        context = None
+
+        async def screenshot(self, path: str, full_page: bool = True) -> None:
+            Path(path).write_bytes(b"png")
+
+    first = await BrowserHelper.capture_failure_artifacts(
+        _FakePage(),
+        artifacts_dir=tmp_path,
+        label="goto_check_error",
+    )
+    second = await BrowserHelper.capture_failure_artifacts(
+        _FakePage(),
+        artifacts_dir=tmp_path,
+        label="goto_check_error",
+    )
+    assert first["screenshot"] is not None
+    assert second["screenshot"] is not None
+    assert first["screenshot"] != second["screenshot"]
+    assert Path(first["screenshot"]).exists()
+    assert Path(second["screenshot"]).exists()

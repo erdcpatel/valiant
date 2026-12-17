@@ -10,6 +10,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, Optional, Union
+from uuid import uuid4
 
 
 ARTIFACT_BASE_DIR = ".valiant/artifacts"
@@ -225,7 +226,7 @@ class BrowserHelper:
         )
         dest_dir.mkdir(parents=True, exist_ok=True)
 
-        stamp = int(time.time())
+        stamp = f"{int(time.time() * 1000)}_{uuid4().hex[:6]}"
         safe_label = _sanitize_segment(label, fallback="failure")
         screenshot_path = dest_dir / f"{safe_label}_{stamp}.png"
         trace_path = dest_dir / f"{safe_label}_{stamp}_trace.zip"
@@ -279,6 +280,8 @@ class BrowserHelper:
         selectors: Dict[str, str],
         timeout: float = 30000.0,
         artifacts_dir: Optional[Union[str, Path]] = None,
+        env: Optional[str] = None,
+        run_id: Optional[str] = None,
         context: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """
@@ -324,6 +327,8 @@ class BrowserHelper:
                 page,
                 artifacts_dir=artifacts_dir,
                 label="login_form_error",
+                env=env,
+                run_id=run_id,
                 context=context,
             )
             if password and password in str(exc):
@@ -407,6 +412,8 @@ class BrowserHelper:
         expect_selector: Optional[str] = None,
         timeout: float = 30000.0,
         artifacts_dir: Optional[Union[str, Path]] = None,
+        env: Optional[str] = None,
+        run_id: Optional[str] = None,
         context: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """
@@ -437,6 +444,8 @@ class BrowserHelper:
                 page,
                 artifacts_dir=artifacts_dir,
                 label="goto_check_error",
+                env=env,
+                run_id=run_id,
                 context=context,
             )
             raise
