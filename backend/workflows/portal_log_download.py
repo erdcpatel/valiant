@@ -123,6 +123,12 @@ class PortalLogDownloadWorkflow(Workflow):
                 await browser_ctx.close()
 
         context["public_site_check"] = check
+        if not check.get("ok"):
+            return self.failure(
+                f"Public site returned HTTP {check['status']} for {public_url}",
+                data=check,
+            )
+
         res = self.success(
             f"Public site reachable: {check['title']} (HTTP {check['status']})",
             data=check,
@@ -183,8 +189,10 @@ class PortalLogDownloadWorkflow(Workflow):
                 )
                 try:
                     page = await reuse_ctx.new_page()
-                    await page.goto(session_check_url, wait_until="domcontentloaded", timeout=30000)
-                    if not _looks_like_login_redirect(page.url):
+                    resp = await page.goto(session_check_url, wait_until="domcontentloaded", timeout=30000)
+                    status = getattr(resp, "status", None) if resp is not None else None
+                    http_ok = status is None or (200 <= int(status) < 400)
+                    if http_ok and not _looks_like_login_redirect(page.url):
                         context["auth_state_path"] = auth_state_path.as_posix()
                         context["auth_session_reused"] = True
                         context.log(f"[AUTH] Reused active session for '{slug}' (url: {page.url})")
@@ -195,13 +203,13 @@ class PortalLogDownloadWorkflow(Workflow):
                         res.add_metric("session_reused", True)
                         return res
                     context.log(
-                        f"[AUTH] Persisted session expired (redirected to {page.url}); re-authenticating."
+                        f"[AUTH] Persisted session invalid/expired (status={status}, url={page.url}); re-authenticating."
                     )
                 finally:
                     await reuse_ctx.close()
 
-            # 2. Fresh login according to auth_mode
-            browser_ctx = await BrowserHelper.new_context(browser, record_trace=True)
+            # 2. Fresh login according to auth_mode (disable tracing during password entry so traces never capture secrets)
+            browser_ctx = await BrowserHelper.new_context(browser, record_trace=False)
             try:
                 page = await browser_ctx.new_page()
                 if auth_mode == "credential_manager":
@@ -210,10 +218,13 @@ class PortalLogDownloadWorkflow(Workflow):
                         return self.failure(
                             "credential_target input is required when auth_mode='credential_manager'."
                         )
-                    resolved_user, resolved_pass = CredentialHelper.get_credential(
+                    optional_user = str(context.get("username") or "").strip() or None
+                    resolved_user, resolved_pass = await asyncio.to_thread(
+                        CredentialHelper.get_credential,
                         target,
-                        context=context,
-                        password_key="portal_password",
+                        optional_user,
+                        context,
+                        "portal_password",
                     )
                     login_info = await BrowserHelper.login_form(
                         page,
@@ -245,10 +256,15 @@ class PortalLogDownloadWorkflow(Workflow):
                         portal_url,
                         context=context,
                     )
+                    if not check.get("ok"):
+                        return self.failure(
+                            f"SSO portal authentication failed with HTTP {check['status']} at {check['url']}",
+                            data=check,
+                        )
                     login_info = {
                         "url": check["url"],
                         "title": check["title"],
-                        "authenticated": check["ok"],
+                        "authenticated": True,
                         "channel": channel,
                     }
                 else:
@@ -283,10 +299,14 @@ class PortalLogDownloadWorkflow(Workflow):
         and persist the file under ``.valiant/artifacts/{env}/{run_id}/``.
         """
         portal_url = str(context.get("portal_url") or "https://the-internet.herokuapp.com/login")
+        auth_mode = str(context.get("auth_mode") or "none").strip().lower()
         filter_query = str(context.get("filter_query") or "").strip()
         export_selector = str(context.get("export_selector") or "a[href^='download/']").strip()
         headless = bool(context.get("headless", True))
         auth_state_path = context.get("auth_state_path")
+        channel: Optional[str] = (
+            str(context.get("sso_channel") or "msedge") if auth_mode == "sso" else None
+        )
 
         # Derive download page URL when using the public demo login URL
         download_url = str(context.get("download_url") or "").strip()
@@ -296,7 +316,7 @@ class PortalLogDownloadWorkflow(Workflow):
             else:
                 download_url = portal_url
 
-        async with BrowserHelper.session(headless=headless) as browser:
+        async with BrowserHelper.session(headless=headless, channel=channel) as browser:
             browser_ctx = await BrowserHelper.new_context(
                 browser,
                 storage_state=auth_state_path,
@@ -304,7 +324,12 @@ class PortalLogDownloadWorkflow(Workflow):
             )
             try:
                 page = await browser_ctx.new_page()
-                await BrowserHelper.goto_and_check(page, download_url, context=context)
+                page_check = await BrowserHelper.goto_and_check(page, download_url, context=context)
+                if not page_check.get("ok"):
+                    return self.failure(
+                        f"Export page returned HTTP {page_check['status']} at {page_check['url']}",
+                        data=page_check,
+                    )
 
                 filter_selector = str(context.get("filter_selector") or "").strip()
                 if filter_query and filter_selector:
@@ -314,8 +339,13 @@ class PortalLogDownloadWorkflow(Workflow):
                     # Narrow link/export selection by filename substring when no dedicated input exists
                     context.log(f"[FILTER] Matching export trigger containing '{filter_query}'")
                     filtered = page.locator(export_selector).filter(has_text=filter_query)
-                    if await filtered.count() > 0:
-                        export_selector = f"{export_selector}:has-text('{filter_query}')"
+                    if await filtered.count() == 0:
+                        return self.failure(
+                            f"No export trigger matched filter_query '{filter_query}' "
+                            f"for selector '{export_selector}'."
+                        )
+                    escaped_query = filter_query.replace("\\", "\\\\").replace("'", "\\'")
+                    export_selector = f"{export_selector}:has-text('{escaped_query}')"
 
                 download_meta = await BrowserHelper.wait_and_download(
                     page,
