@@ -37,6 +37,14 @@ skills_app = typer.Typer(
     rich_markup_mode="rich",
 )
 app.add_typer(skills_app, name="skills")
+
+credentials_app = typer.Typer(
+    name="credentials",
+    help="List, store, verify, and delete OS Credential Store secrets",
+    no_args_is_help=True,
+    rich_markup_mode="rich",
+)
+app.add_typer(credentials_app, name="credentials")
 console = Console()
 
 
@@ -715,7 +723,7 @@ Because ValiantFlow is installed as a package, use this guide and `.github/skill
 - **Enterprise / Island Browser**: Set `VALIANT_BROWSER_EXECUTABLE=/path/to/island` or `VALIANT_BROWSER_CHANNEL=msedge` globally in `.env`.
 - **Recording Selectors**: Record flows with `playwright codegen <url>`, then convert sync calls to `await` inside `async with BrowserHelper.session(...) as browser:` + `await BrowserHelper.new_context(browser, record_trace=True)`.
 - **Downloads**: Use `await BrowserHelper.wait_and_download(page, trigger=..., context=context)` to save files into `.valiant/artifacts/{env}/{run_id}/`.
-- **OS Credentials**: Seed secrets once via `valiant run credential_setup --env dev --set action=set --set target=<name> --set username=<u> --set password=<p>` and retrieve via `CredentialHelper.get_credential(target, context=context, password_key="secret")`.
+- **OS Credentials**: Store secrets via `valiant credentials set <target> --username <u>` (or the **Credentials** modal in the Web UI) and retrieve via `CredentialHelper.get_credential(target, context=context, password_key="secret")`.
 
 ## 3. Headless / Multi-App Embedding
 - **Standalone Headless API**: Run `valiant serve --api-only` (or set `VALIANT_API_ONLY=1`) and `VALIANT_API_KEY=...` to use Valiant behind an existing UI.
@@ -890,6 +898,96 @@ def install_bundled_skills_cmd(
 
     if total_written == 0:
         console.print("[dim]All skills already up to date (use --overwrite to replace).[/dim]")
+
+
+# --- OS Credential Store Commands ---
+
+@credentials_app.command("list")
+def list_credentials_cmd():
+    """List registered credential targets and their OS credential store status."""
+    from ..tools.credentials import CredentialHelper
+
+    items = CredentialHelper.list_credentials()
+    if not items:
+        console.print("[dim]No credentials registered yet. Add one with: valiant credentials set <target> --username <user>[/dim]")
+        return
+
+    table = Table(title="OS Credential Store Targets")
+    table.add_column("Target", style="cyan")
+    table.add_column("Username", style="white")
+    table.add_column("Status", style="bold")
+    table.add_column("Updated At", style="dim")
+
+    for item in items:
+        status_str = "[green]Available[/green]" if item["available"] else "[red]Missing[/red]"
+        table.add_row(
+            item["target"],
+            item.get("username") or "-",
+            status_str,
+            item.get("updated_at") or "-",
+        )
+    console.print(table)
+
+
+@credentials_app.command("set")
+def set_credential_cmd(
+    target: str = typer.Argument(..., help="Credential target name (e.g. 'the-internet' or 'elk-kibana')"),
+    username: str = typer.Option(..., "--username", "-u", prompt=True, help="Account username"),
+    password: Optional[str] = typer.Option(
+        None, "--password", "-p", help="Password (omit to enter securely without echoing)"
+    ),
+):
+    """Store or update a credential in the OS credential store."""
+    from ..tools.credentials import CredentialHelper, CredentialStoreUnavailableError
+
+    resolved_pass = password if password is not None else typer.prompt("Password", hide_input=True)
+    try:
+        CredentialHelper.set_credential(target, username, resolved_pass)
+    except (ValueError, CredentialStoreUnavailableError) as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(code=1)
+    console.print(f"[green]✓[/green] Stored credential for target [cyan]{target}[/cyan] (username: [white]{username}[/white]).")
+
+
+@credentials_app.command("check")
+def check_credential_cmd(
+    target: str = typer.Argument(..., help="Credential target name"),
+    username: Optional[str] = typer.Option(None, "--username", "-u", help="Optional username override"),
+):
+    """Verify whether a credential target resolves in the OS credential store."""
+    from ..tools.credentials import CredentialHelper
+
+    result = CredentialHelper.check_credential(target, username=username)
+    if result["available"]:
+        console.print(
+            f"[green]✓[/green] Target [cyan]{result['target']}[/cyan] is available "
+            f"(username: [white]{result['username']}[/white])."
+        )
+    else:
+        console.print(
+            f"[red]✗[/red] Target [cyan]{result['target']}[/cyan] is not available: {result['error']}"
+        )
+        raise typer.Exit(code=1)
+
+
+@credentials_app.command("delete")
+def delete_credential_cmd(
+    target: str = typer.Argument(..., help="Credential target name"),
+    username: Optional[str] = typer.Option(None, "--username", "-u", help="Optional username override"),
+):
+    """Delete a stored credential from the OS credential store."""
+    from ..tools.credentials import (
+        CredentialHelper,
+        CredentialNotFoundError,
+        CredentialStoreUnavailableError,
+    )
+
+    try:
+        CredentialHelper.delete_credential(target, username=username)
+    except (ValueError, CredentialNotFoundError, CredentialStoreUnavailableError) as exc:
+        console.print(f"[red]Error:[/red] {exc}")
+        raise typer.Exit(code=1)
+    console.print(f"[green]✓[/green] Deleted credential for target [cyan]{target}[/cyan].")
 
 
 def main():

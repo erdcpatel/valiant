@@ -25,6 +25,7 @@ from .routers.ws import router as ws_router
 from .routers.environments import router as environments_router
 from .routers.schedules import router as schedules_router
 from .routers.webhooks import router as webhooks_router
+from .routers.credentials import router as credentials_router
 from ..core.registry import registry
 from ..core.scheduler import scheduler
 from ..db.database import init_db
@@ -53,6 +54,7 @@ def _register_api_routers(target_app: FastAPI, api_prefix: str = "/api") -> None
     target_app.include_router(runs_router, prefix=api_prefix)
     target_app.include_router(schedules_router, prefix=api_prefix)
     target_app.include_router(webhooks_router, prefix=api_prefix)
+    target_app.include_router(credentials_router, prefix=api_prefix)
     target_app.include_router(ws_router, prefix=api_prefix)
 
     @target_app.get(f"{api_prefix}/health")

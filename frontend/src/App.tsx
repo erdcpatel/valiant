@@ -7,6 +7,7 @@ import { RunHistoryTable } from './components/RunHistoryTable';
 import { RunDetailModal } from './components/RunDetailModal';
 import { RunComparatorModal } from './components/RunComparatorModal';
 import { AuthModal } from './components/AuthModal';
+import { CredentialsModal } from './components/CredentialsModal';
 import {
   getWorkflows,
   getRuns,
@@ -87,6 +88,7 @@ export function App() {
   // Authentication State
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
 
   const handleTabChange = (tab: 'workflows' | 'live' | 'history' | 'automation') => {
     setCurrentTab(tab);
@@ -289,6 +291,7 @@ export function App() {
         activeRunId={activeRunId}
         currentUser={currentUser}
         onOpenAuth={() => setIsAuthModalOpen(true)}
+        onOpenCredentials={() => setIsCredentialsModalOpen(true)}
         environments={environments}
         activeEnvironment={activeEnvironment}
         onSelectEnvironment={handleSelectEnvironment}
@@ -446,6 +449,12 @@ export function App() {
           setCurrentUser(user);
           getRuns(50, undefined, undefined, activeEnvironment).then(setRecentRuns).catch((e) => console.error('Failed to refresh runs:', e));
         }}
+      />
+
+      {/* OS Credential Store Modal */}
+      <CredentialsModal
+        isOpen={isCredentialsModalOpen}
+        onClose={() => setIsCredentialsModalOpen(false)}
       />
     </div>
   );
