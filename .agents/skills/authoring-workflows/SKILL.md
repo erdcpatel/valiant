@@ -464,19 +464,44 @@ class PortalExportWorkflow(Workflow):
             return self.success(f"Checked {len(results)} sites", data={"results": results})
 ```
 
-### Recording Selectors with `playwright codegen`
+### Recording Selectors with `playwright codegen` (End-to-End Guide)
 
-To build a new portal workflow quickly without guessing DOM selectors:
-1. Record your manual flow using Playwright's codegen inspector:
+When automating a new web portal (such as ELK/Kibana, Jenkins, Splunk, or an internal admin portal), you do not need to inspect HTML manually or guess CSS selectors:
+
+1. **One-Time Setup**:
+   ```bash
+   pip install playwright keyring
+   playwright install chromium
+   ```
+2. **Record Your Manual Flow**:
+   Launch Playwright's interactive recorder against your target URL:
    ```bash
    playwright codegen https://datatables.net/examples/buttons/html5/simple.html
    ```
-2. Convert the recorded sync actions into async `BrowserHelper` calls:
-   - Replace `sync_playwright` setup with `async with BrowserHelper.session(headless=headless) as browser:` + `await BrowserHelper.new_context(browser, record_trace=True)`.
+   Perform the exact steps in the Chromium window (e.g., type a search filter, click Export/CSV). Copy the generated Python snippet from the Playwright Inspector window.
+3. **Use the `authoring-workflows` Skill with an AI Agent (or Convert Manually)**:
+   You can paste your recorded `playwright codegen` snippet directly to an AI coding agent and ask:
+   > *"Using the `authoring-workflows` skill, convert this `playwright codegen` script into a Valiant workflow in `backend/workflows/` with parameterized inputs, `CredentialHelper` (if login is needed), `BrowserHelper.wait_and_download`, and Polars CSV preview."*
+4. **Conversion Checklist (Sync Codegen → Async Valiant Workflow)**:
+   - Replace `sync_playwright` browser setup with `async with BrowserHelper.session(headless=headless) as browser:` and `await BrowserHelper.new_context(browser, record_trace=True)`.
    - Keep the recorded `page.get_by_role(...)` / `page.locator(...)` calls and prefix them with `await`.
-   - Pass the download trigger `Locator` directly to `await BrowserHelper.wait_and_download(page, trigger=page.get_by_role("button", name="CSV"), context=context)` so downloads are saved into `.valiant/artifacts/{env}/{run_id}/`.
+   - Replace hardcoded filter strings with workflow inputs (`context.get("search_query")`).
+   - For portals requiring login, store credentials once via `valiant run credential_setup --env dev --set action=set --set target=<name> --set username=<u> --set password=<p>` and retrieve them via `CredentialHelper.get_credential(...)`.
+   - Pass the download button `Locator` directly to `await BrowserHelper.wait_and_download(page, trigger=page.get_by_role("button", name="CSV"), context=context)` so files save to `.valiant/artifacts/{env}/{run_id}/`.
    - If the downloaded file is CSV/Parquet/JSON, load it with Polars (`pl.read_csv(dl["path"])`) and return `self.success(..., data=df)` for instant UI table preview.
-3. Reference implementation: `backend/workflows/datatables_filtered_export.py`.
+5. **Test & Debug**:
+   - Run headed first (`--set headless=false`) to watch the browser steps:
+     ```bash
+     valiant run datatables_filtered_export --env dev --set search_query=London --set headless=false
+     ```
+   - On any failure, `BrowserHelper` saves a `.png` screenshot and `_trace.zip` in `.valiant/artifacts/{env}/{run_id}/`. Replay traces with:
+     ```bash
+     playwright show-trace .valiant/artifacts/dev/<run_id>/<trace>.zip
+     ```
+6. **Reference Templates**:
+   - `backend/workflows/datatables_filtered_export.py` (public filter + CSV download + Polars preview)
+   - `backend/workflows/portal_log_download.py` (4 auth modes, session reuse, parallel multi-site audit)
+   - `backend/workflows/credential_setup.py` (OS credential store setup)
 
 ---
 
