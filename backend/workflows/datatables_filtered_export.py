@@ -33,6 +33,20 @@ from backend.valiant import (
 )
 
 
+def _parse_bool(value: Any, default: bool = True) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in ("false", "0", "no", "off", ""):
+            return False
+        if lowered in ("true", "1", "yes", "on"):
+            return True
+    return bool(value)
+
+
 @workflow(
     name="datatables_filtered_export",
     description=(
@@ -70,7 +84,7 @@ class DataTablesFilteredExportWorkflow(Workflow):
             or "https://datatables.net/examples/buttons/html5/simple.html"
         )
         search_query = str(context.get("search_query") or "").strip()
-        headless = bool(context.get("headless", True))
+        headless = _parse_bool(context.get("headless", True), default=True)
 
         async with BrowserHelper.session(headless=headless) as browser:
             browser_ctx = await BrowserHelper.new_context(browser, record_trace=True)
@@ -122,6 +136,9 @@ class DataTablesFilteredExportWorkflow(Workflow):
             return self.failure("No downloaded CSV path found in workflow context.")
 
         df = pl.read_csv(csv_path)
+        # DataTables HTML5 CSV export appends the <tfoot> row repeating column headers
+        if df.height > 0 and [str(v) for v in df.row(-1)] == list(df.columns):
+            df = df.slice(0, df.height - 1)
         context.log(
             f"[POLARS] Loaded {df.height} row(s) x {df.width} column(s) from {csv_path}"
         )

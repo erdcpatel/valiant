@@ -49,6 +49,20 @@ from backend.valiant import (
 )
 
 
+def _parse_bool(value: Any, default: bool = True) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in ("false", "0", "no", "off", ""):
+            return False
+        if lowered in ("true", "1", "yes", "on"):
+            return True
+    return bool(value)
+
+
 def _portal_slug(url: str) -> str:
     parsed = urlparse(url)
     raw = parsed.netloc or parsed.path or "portal"
@@ -107,7 +121,7 @@ class PortalLogDownloadWorkflow(Workflow):
     async def check_public_site(self, context: WorkflowContext) -> StepResult:
         """Verify Playwright Chromium is functional against a public URL."""
         public_url = str(context.get("public_check_url") or "https://example.com")
-        headless = bool(context.get("headless", True))
+        headless = _parse_bool(context.get("headless", True), default=True)
 
         async with BrowserHelper.session(headless=headless) as browser:
             browser_ctx = await BrowserHelper.new_context(browser, record_trace=True)
@@ -156,7 +170,7 @@ class PortalLogDownloadWorkflow(Workflow):
         """
         portal_url = str(context.get("portal_url") or "https://the-internet.herokuapp.com/login")
         auth_mode = str(context.get("auth_mode") or "none").strip().lower()
-        headless = bool(context.get("headless", True))
+        headless = _parse_bool(context.get("headless", True), default=True)
 
         slug = _portal_slug(portal_url)
         auth_state_path = Path(".valiant/auth") / f"{slug}.json"
@@ -302,7 +316,7 @@ class PortalLogDownloadWorkflow(Workflow):
         auth_mode = str(context.get("auth_mode") or "none").strip().lower()
         filter_query = str(context.get("filter_query") or "").strip()
         export_selector = str(context.get("export_selector") or "a[href^='download/']").strip()
-        headless = bool(context.get("headless", True))
+        headless = _parse_bool(context.get("headless", True), default=True)
         auth_state_path = context.get("auth_state_path")
         channel: Optional[str] = (
             str(context.get("sso_channel") or "msedge") if auth_mode == "sso" else None
@@ -364,7 +378,7 @@ class PortalLogDownloadWorkflow(Workflow):
         Audit two independent sites concurrently using two isolated Playwright
         browser contexts via ``asyncio.gather``.
         """
-        headless = bool(context.get("headless", True))
+        headless = _parse_bool(context.get("headless", True), default=True)
         site_a = str(context.get("audit_url_a") or "https://example.com")
         site_b = str(context.get("audit_url_b") or "https://www.iana.org/domains/reserved")
 
