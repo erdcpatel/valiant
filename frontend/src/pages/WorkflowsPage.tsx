@@ -240,7 +240,7 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
                     </span>
                   )}
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono text-slate-400 bg-slate-800/80 border border-slate-700/60">
-                    {wf.step_count} Steps
+                    {wf.step_count} {wf.step_count === 1 ? 'Step' : 'Steps'}
                   </span>
                 </div>
               </div>

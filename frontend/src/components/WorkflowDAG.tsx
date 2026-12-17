@@ -255,7 +255,7 @@ export const WorkflowDAG: React.FC<WorkflowDAGProps> = ({
           </div>
           <span className="text-xs font-semibold text-slate-200">Interactive DAG Graph</span>
           <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
-            {layout.nodes.length} Steps
+            {layout.nodes.length} {layout.nodes.length === 1 ? 'Step' : 'Steps'}
           </span>
           {layout.tiers.some((t) => t.isParallel) && (
             <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 flex items-center space-x-1">
@@ -636,7 +636,7 @@ export const WorkflowDAG: React.FC<WorkflowDAGProps> = ({
             <span>Failed / Rejected</span>
           </div>
           <div className="flex items-center space-x-1">
-            <span className="h-2 w-2 rounded-full bg-amber-400"></span>
+            <span className="h-2.5 w-2.5 rounded-full border border-dashed border-amber-400 bg-amber-950/40"></span>
             <span>Skipped</span>
           </div>
         </div>
