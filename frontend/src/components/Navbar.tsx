@@ -1,5 +1,5 @@
 import React from 'react';
-import { PlayCircle, History, Layers, Zap, Terminal, User, ShieldCheck, Clock, KeyRound } from 'lucide-react';
+import { PlayCircle, History, Layers, Zap, Terminal, User, ShieldCheck, Clock, KeyRound, SlidersHorizontal } from 'lucide-react';
 import { UserProfile, EnvironmentInfo } from '../types';
 import { EnvironmentSelector } from './EnvironmentSelector';
 
@@ -10,6 +10,7 @@ interface NavbarProps {
   currentUser: UserProfile | null;
   onOpenAuth: () => void;
   onOpenCredentials: () => void;
+  onOpenConfig: () => void;
   environments: EnvironmentInfo[];
   activeEnvironment: string;
   onSelectEnvironment: (env: string) => void;
@@ -22,6 +23,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentUser,
   onOpenAuth,
   onOpenCredentials,
+  onOpenConfig,
   environments,
   activeEnvironment,
   onSelectEnvironment,
@@ -117,6 +119,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             activeEnvironment={activeEnvironment}
             onSelectEnvironment={onSelectEnvironment}
           />
+
+          <button
+            type="button"
+            onClick={onOpenConfig}
+            title="Shared Workflow Config"
+            className="hidden md:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
+            <span className="hidden xl:inline">Config</span>
+          </button>
 
           <button
             type="button"

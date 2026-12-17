@@ -1,20 +1,55 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { InputFieldSchema } from '../types';
+import { SearchableSelect } from './SearchableSelect';
 import {
   Eye,
   EyeOff,
   Play,
   AlertCircle,
   ShieldAlert,
+  RotateCcw,
 } from 'lucide-react';
 
 interface DynamicInputFormProps {
+  workflowId?: string;
   fields: InputFieldSchema[];
   profiles?: Record<string, Record<string, any>>;
   activeEnvironment?: string;
   onSubmit: (values: Record<string, any>, meta?: { environment?: string; profile?: string }) => void;
   isLoading?: boolean;
   submitLabel?: string;
+}
+
+function storageKeyFor(workflowId: string | undefined, env: string): string | null {
+  if (!workflowId) return null;
+  return `valiant_inputs:${env}:${workflowId}`;
+}
+
+function loadRememberedValues(
+  workflowId: string | undefined,
+  env: string,
+  fields: InputFieldSchema[]
+): Record<string, any> {
+  const key = storageKeyFor(workflowId, env);
+  if (!key) return {};
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const allowed = new Set(
+      fields
+        .filter((f) => f.remember !== false && f.type !== 'password' && !f.sensitive)
+        .map((f) => f.name)
+    );
+    const out: Record<string, any> = {};
+    Object.entries(parsed).forEach(([k, v]) => {
+      if (allowed.has(k)) out[k] = v;
+    });
+    return out;
+  } catch {
+    return {};
+  }
 }
 
 function buildInitialValues(
@@ -44,25 +79,53 @@ function buildInitialValues(
 }
 
 export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
+  workflowId,
   fields,
   profiles = {},
   activeEnvironment = 'dev',
   onSubmit,
   isLoading = false,
 }) => {
-  const [values, setValues] = useState<Record<string, any>>(() =>
-    buildInitialValues(fields, profiles, activeEnvironment)
-  );
+  const [values, setValues] = useState<Record<string, any>>(() => ({
+    ...buildInitialValues(fields, profiles, activeEnvironment),
+    ...loadRememberedValues(workflowId, activeEnvironment, fields),
+  }));
   const [showPassword, setShowPassword] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [selectedProfile] = useState<string>(activeEnvironment);
   const [prodConfirmed, setProdConfirmed] = useState<boolean>(false);
 
+  // Persist non-sensitive remembered inputs in browser localStorage
+  useEffect(() => {
+    const key = storageKeyFor(workflowId, activeEnvironment);
+    if (!key) return;
+    try {
+      const toSave: Record<string, any> = {};
+      fields.forEach((f) => {
+        if (f.remember !== false && f.type !== 'password' && !f.sensitive) {
+          toSave[f.name] = values[f.name];
+        }
+      });
+      localStorage.setItem(key, JSON.stringify(toSave));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [values, workflowId, activeEnvironment, fields]);
+
   // The active environment from the top navbar is the single source of truth
   const isProd = activeEnvironment === 'prod';
 
   const handleChange = (name: string, val: any) => {
-    setValues((prev) => ({ ...prev, [name]: val }));
+    setValues((prev) => {
+      const next: Record<string, any> = { ...prev, [name]: val };
+      // Clear dependent child selections when parent changes
+      fields.forEach((f) => {
+        if (f.depends_on === name) {
+          next[f.name] = '';
+        }
+      });
+      return next;
+    });
     if (errors[name]) {
       setErrors((prev) => {
         const copy = { ...prev };
@@ -205,21 +268,38 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
                 </div>
 
                 {field.type === 'select' ? (
-                  <select
-                    id={inputId}
-                    aria-label={fieldLabel}
-                    value={values[field.name] ?? ''}
-                    onChange={(e) => handleChange(field.name, e.target.value)}
-                    className={`w-full bg-slate-900 border ${
-                      isError ? 'border-rose-500' : 'border-slate-800'
-                    } rounded-lg px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors`}
-                  >
-                    {field.options?.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                  field.searchable ||
+                  field.options_resolver ||
+                  field.options_source ||
+                  field.depends_on ||
+                  (field.options?.length ?? 0) > 8 ? (
+                    <SearchableSelect
+                      id={inputId}
+                      field={field}
+                      workflowId={workflowId}
+                      activeEnvironment={activeEnvironment}
+                      value={String(values[field.name] ?? '')}
+                      formValues={values}
+                      isError={isError}
+                      onChange={(val) => handleChange(field.name, val)}
+                    />
+                  ) : (
+                    <select
+                      id={inputId}
+                      aria-label={fieldLabel}
+                      value={values[field.name] ?? ''}
+                      onChange={(e) => handleChange(field.name, e.target.value)}
+                      className={`w-full bg-slate-900 border ${
+                        isError ? 'border-rose-500' : 'border-slate-800'
+                      } rounded-lg px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors`}
+                    >
+                      {field.options?.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  )
                 ) : field.type === 'checkbox' ? (
                   <label
                     htmlFor={inputId}
@@ -341,7 +421,28 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
       )}
 
       {/* Submit Execution Button */}
-      <div className="pt-2">
+      <div className="pt-2 flex items-center gap-3">
+        {fields.length > 0 && workflowId && (
+          <button
+            type="button"
+            onClick={() => {
+              const key = storageKeyFor(workflowId, activeEnvironment);
+              if (key) {
+                try {
+                  localStorage.removeItem(key);
+                } catch {
+                  // ignore
+                }
+              }
+              setValues(buildInitialValues(fields, profiles, activeEnvironment));
+              setErrors({});
+            }}
+            className="inline-flex items-center space-x-1.5 px-3.5 py-3.5 text-xs font-medium text-slate-400 hover:text-slate-200 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl transition-colors shrink-0"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Reset Defaults</span>
+          </button>
+        )}
         <button
           type="submit"
           disabled={isLoading || (isProd && !prodConfirmed)}

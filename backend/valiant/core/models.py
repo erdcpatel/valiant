@@ -31,6 +31,11 @@ class InputField(BaseModel):
     default: Any = None
     help_text: Optional[str] = None
     options: Optional[List[str]] = None
+    searchable: bool = False
+    options_resolver: Optional[str] = None
+    options_source: Optional[str] = None
+    depends_on: Optional[str] = None
+    remember: bool = True
     min_value: Optional[float] = None
     max_value: Optional[float] = None
     validation_regex: Optional[str] = None

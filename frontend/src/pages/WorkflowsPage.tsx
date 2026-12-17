@@ -408,6 +408,7 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
               {modalTab === 'inputs' ? (
                 <DynamicInputForm
                   key={`${selectedWorkflow.id}-${activeEnvironment}`}
+                  workflowId={selectedWorkflow.id}
                   fields={selectedWorkflow.inputs || []}
                   profiles={selectedWorkflow.profiles}
                   activeEnvironment={activeEnvironment}
