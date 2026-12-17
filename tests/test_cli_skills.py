@@ -43,6 +43,12 @@ def test_cli_skills_install_and_init(tmp_path):
     res_init = runner.invoke(app, ["init", "--dir", str(proj_dir)])
     assert res_init.exit_code == 0
     assert (proj_dir / "workflows" / "starter_workflow.py").is_file()
+    assert (proj_dir / ".env").is_file()
+    assert (proj_dir / ".gitignore").is_file()
+    gitignore_text = (proj_dir / ".gitignore").read_text(encoding="utf-8")
+    assert ".valiant/" in gitignore_text
+    assert "valiant*.db" in gitignore_text
+    assert ".env" in gitignore_text
     assert (proj_dir / ".agents" / "skills" / "authoring-workflows" / "SKILL.md").is_file()
     assert (proj_dir / ".agents" / "skills" / "operating-valiant" / "SKILL.md").is_file()
     assert (proj_dir / ".github" / "skills" / "authoring-workflows" / "SKILL.md").is_file()

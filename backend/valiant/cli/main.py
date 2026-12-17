@@ -663,8 +663,30 @@ VALIANT_WORKFLOWS_DIR=./workflows
 # Headless API-only mode (for embedding into an existing UI/app)
 # VALIANT_API_ONLY=1
 # VALIANT_API_KEY=your-service-api-key
+# VALIANT_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 """
         env_file.write_text(env_content, encoding="utf-8")
+
+    # Create .gitignore if not present so local DBs, .env, and .valiant/ artifacts are never committed
+    gitignore_file = target_root / ".gitignore"
+    if not gitignore_file.exists():
+        gitignore_content = """# ValiantFlow runtime state, logs, artifacts, and auth cookies
+.valiant/
+valiant*.db
+valiant*.db-shm
+valiant*.db-wal
+
+# Environment & secrets
+.env
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+"""
+        gitignore_file.write_text(gitignore_content, encoding="utf-8")
 
     installed_skills: List[Path] = []
     skills_dir = target_root / ".agents" / "skills"
