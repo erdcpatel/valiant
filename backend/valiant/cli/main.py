@@ -48,6 +48,47 @@ app.add_typer(credentials_app, name="credentials")
 console = Console()
 
 
+_COPILOT_INSTRUCTIONS_MD = """# ValiantFlow — Copilot & AI Agent Knowledge Base
+
+This project uses **ValiantFlow** (`pip install valiantflow`, module `valiantflow` / `valiant`).
+Because ValiantFlow is installed as a package, use this guide and `.github/skills/*/SKILL.md` as your reference when authoring, running, or debugging workflows.
+
+## 1. Core Imports & Workflow Authoring
+- **Imports**: `from valiantflow import Workflow, step, workflow, InputField, InputType, StepResult, WorkflowContext, ConfigStore`
+- **Built-in Tools**: `from valiantflow import BrowserHelper, CredentialHelper, GitHelper, MavenHelper, DockerHelper`
+- **Placement**: Put domain workflows in `./workflows/*.py` (auto-discovered by `valiant list`, `valiant run`, and `valiant serve`).
+- **Return Values**: Return `self.success("msg", data=...)`, `self.failure("reason")`, or return a Polars `DataFrame` / `dict` / `str` directly.
+- **Tabular Data**: ALWAYS use **Polars** (`import polars as pl`); NEVER use Pandas. Passing a `pl.DataFrame` as `data=df` automatically creates a dual-tier Parquet artifact + interactive UI table preview.
+
+## 2. Dynamic, Cascading & Shared Config Inputs
+- **Searchable Dropdowns**: Set `InputField(name=..., type=InputType.SELECT, searchable=True, options=[...])` (auto-enabled for >8 options).
+- **Shared Cross-Workflow Metadata (`ConfigStore`)**: Store reusable lists or cascading maps in `.valiant/config.json` (via the **Config** modal or `ConfigStore.set(...)`), read them in Python with `ConfigStore.get("regions")`, or bind a dropdown directly via `options_source="regions"`.
+- **Cascading / Dependent Refresh**: Set `depends_on="region"` on a child `InputField` (with `options_source="clusters_by_region"` or `options_resolver="get_clusters"`); changing the parent automatically clears and refreshes the child dropdown.
+- **Dynamic Python Resolver**: Set `options_resolver="method_name"` on `InputField` to call a sync/async workflow method (`def method_name(self, depends_value=None, env="dev", q="")`) returning `[{"value": ..., "label": ...}]`.
+- **Browser Input Memory**: Non-sensitive inputs are remembered per `(env, workflow)` in `localStorage` by default (set `remember=False` to opt out; `password`/`sensitive` fields are never saved).
+
+## 3. Browser & Portal Automation (No API Needed)
+- **Native-First**: `BrowserHelper.session(headless=True)` automatically uses installed **Chrome** or **Microsoft Edge** (no Chromium download required).
+- **Enterprise / Island Browser**: Set `VALIANT_BROWSER_EXECUTABLE=/path/to/island` or `VALIANT_BROWSER_CHANNEL=msedge` globally in `.env`.
+- **Recording Selectors**: Record flows with `playwright codegen <url>`, then convert sync calls to `await` inside `async with BrowserHelper.session(...) as browser:` + `await BrowserHelper.new_context(browser, record_trace=True)`.
+- **Downloads**: Use `await BrowserHelper.wait_and_download(page, trigger=..., context=context)` to save files into `.valiant/artifacts/{env}/{run_id}/`.
+- **OS Credentials**: Store secrets via `valiant credentials set <target> --username <u>` (or the **Credentials** modal in the Web UI) and retrieve via `CredentialHelper.get_credential(target, context=context, password_key="secret")`.
+
+## 4. Headless / Multi-App Embedding
+- **Standalone Headless API**: Run `valiant serve --api-only` (or set `VALIANT_API_ONLY=1`) and `VALIANT_API_KEY=...` to use Valiant behind an existing UI.
+- **Embed in FastAPI**: `from backend.valiant.api.app import mount_valiant; mount_valiant(app, prefix="/valiant")`.
+
+## 5. Essential CLI & Skills
+- `valiant list` / `valiant run <name> --env dev` / `valiant serve` / `valiant report <run_id> --open`
+- `valiant skills list` / `valiant skills show authoring-workflows` / `valiant upgrade` (refresh skills & Copilot KB after upgrading `valiantflow`)
+- Detailed guides are installed in `.github/skills/` and `.agents/skills/`:
+  - `authoring-workflows/SKILL.md`
+  - `operating-valiant/SKILL.md`
+  - `debugging-and-auditing/SKILL.md`
+  - `devops-and-data-pipelines/SKILL.md`
+"""
+
+
 def _parse_skill_frontmatter(content: str, fallback_name: str) -> Tuple[str, str]:
     """Extract skill name and description from YAML frontmatter."""
     name = fallback_name
@@ -705,41 +746,7 @@ venv/
         _install_bundled_skills(github_skills_dir, overwrite=True)
         if not copilot_instructions_file.exists():
             copilot_instructions_file.parent.mkdir(parents=True, exist_ok=True)
-            copilot_instructions_file.write_text(
-                """# ValiantFlow — Copilot & AI Agent Knowledge Base
-
-This project uses **ValiantFlow** (`pip install valiantflow`, module `valiantflow` / `valiant`).
-Because ValiantFlow is installed as a package, use this guide and `.github/skills/*/SKILL.md` as your reference when authoring, running, or debugging workflows.
-
-## 1. Core Imports & Workflow Authoring
-- **Imports**: `from valiantflow import Workflow, step, workflow, InputField, InputType, StepResult, WorkflowContext`
-- **Built-in Tools**: `from valiantflow import BrowserHelper, CredentialHelper, GitHelper, MavenHelper, DockerHelper`
-- **Placement**: Put domain workflows in `./workflows/*.py` (auto-discovered by `valiant list`, `valiant run`, and `valiant serve`).
-- **Return Values**: Return `self.success("msg", data=...)`, `self.failure("reason")`, or return a Polars `DataFrame` / `dict` / `str` directly.
-- **Tabular Data**: ALWAYS use **Polars** (`import polars as pl`); NEVER use Pandas. Passing a `pl.DataFrame` as `data=df` automatically creates a dual-tier Parquet artifact + interactive UI table preview.
-
-## 2. Browser & Portal Automation (No API Needed)
-- **Native-First**: `BrowserHelper.session(headless=True)` automatically uses installed **Chrome** or **Microsoft Edge** (no Chromium download required).
-- **Enterprise / Island Browser**: Set `VALIANT_BROWSER_EXECUTABLE=/path/to/island` or `VALIANT_BROWSER_CHANNEL=msedge` globally in `.env`.
-- **Recording Selectors**: Record flows with `playwright codegen <url>`, then convert sync calls to `await` inside `async with BrowserHelper.session(...) as browser:` + `await BrowserHelper.new_context(browser, record_trace=True)`.
-- **Downloads**: Use `await BrowserHelper.wait_and_download(page, trigger=..., context=context)` to save files into `.valiant/artifacts/{env}/{run_id}/`.
-- **OS Credentials**: Store secrets via `valiant credentials set <target> --username <u>` (or the **Credentials** modal in the Web UI) and retrieve via `CredentialHelper.get_credential(target, context=context, password_key="secret")`.
-
-## 3. Headless / Multi-App Embedding
-- **Standalone Headless API**: Run `valiant serve --api-only` (or set `VALIANT_API_ONLY=1`) and `VALIANT_API_KEY=...` to use Valiant behind an existing UI.
-- **Embed in FastAPI**: `from backend.valiant.api.app import mount_valiant; mount_valiant(app, prefix="/valiant")`.
-
-## 4. Essential CLI & Skills
-- `valiant list` / `valiant run <name> --env dev` / `valiant serve` / `valiant report <run_id> --open`
-- `valiant skills list` / `valiant skills show authoring-workflows`
-- Detailed guides are installed in `.github/skills/` and `.agents/skills/`:
-  - `authoring-workflows/SKILL.md`
-  - `operating-valiant/SKILL.md`
-  - `debugging-and-auditing/SKILL.md`
-  - `devops-and-data-pipelines/SKILL.md`
-""",
-                encoding="utf-8",
-            )
+            copilot_instructions_file.write_text(_COPILOT_INSTRUCTIONS_MD, encoding="utf-8")
 
     skills_line = (
         f"  Agent skills:      [cyan]{skills_dir}[/] & [cyan]{github_skills_dir}[/] ({len(installed_skills)} installed)\n"
@@ -898,6 +905,30 @@ def install_bundled_skills_cmd(
 
     if total_written == 0:
         console.print("[dim]All skills already up to date (use --overwrite to replace).[/dim]")
+
+
+@app.command("upgrade")
+def upgrade_client_project(
+    directory: str = typer.Option(".", "--dir", "-d", help="Project directory to upgrade"),
+    all_agents: bool = typer.Option(False, "--all-agents", help="Also update .claude/skills/"),
+):
+    """
+    Refresh bundled AI Agent Skills and `.github/copilot-instructions.md` in an
+    existing project after upgrading `valiantflow`, without touching workflows or `.env`.
+    """
+    target_root = Path(directory).resolve()
+    target_dirs = [target_root / ".agents" / "skills", target_root / ".github" / "skills"]
+    if all_agents or (target_root / ".claude").exists():
+        target_dirs.append(target_root / ".claude" / "skills")
+
+    for target in target_dirs:
+        written = _install_bundled_skills(target, overwrite=True)
+        console.print(f"[green]✓[/green] Updated {len(written)} skill(s) in [cyan]{target}[/cyan]")
+
+    copilot_kb = target_root / ".github" / "copilot-instructions.md"
+    copilot_kb.parent.mkdir(parents=True, exist_ok=True)
+    copilot_kb.write_text(_COPILOT_INSTRUCTIONS_MD, encoding="utf-8")
+    console.print(f"[green]✓[/green] Updated Copilot Knowledge Base at [cyan]{copilot_kb}[/cyan]")
 
 
 # --- OS Credential Store Commands ---

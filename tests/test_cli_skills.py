@@ -76,3 +76,26 @@ def test_cli_skills_install_and_init(tmp_path):
         assert (proj_all / ".agents" / "skills" / skill / "SKILL.md").is_file()
         assert (proj_all / ".claude" / "skills" / skill / "SKILL.md").is_file()
         assert (proj_all / ".github" / "skills" / skill / "SKILL.md").is_file()
+
+
+def test_cli_upgrade_refreshes_skills_and_copilot_kb_without_touching_workflows(tmp_path):
+    """Verify 'valiant upgrade' updates skills and Copilot KB while preserving user workflows and .env."""
+    proj = tmp_path / "existing_proj"
+    assert runner.invoke(app, ["init", "--dir", str(proj)]).exit_code == 0
+
+    custom_wf = proj / "workflows" / "starter_workflow.py"
+    custom_wf.write_text("# custom user code\n", encoding="utf-8")
+    env_file = proj / ".env"
+    env_file.write_text("VALIANT_ENV=uat\n", encoding="utf-8")
+    copilot_kb = proj / ".github" / "copilot-instructions.md"
+    copilot_kb.write_text("# outdated v0.0.5 KB\n", encoding="utf-8")
+
+    res_up = runner.invoke(app, ["upgrade", "--dir", str(proj)])
+    assert res_up.exit_code == 0
+    assert custom_wf.read_text(encoding="utf-8") == "# custom user code\n"
+    assert env_file.read_text(encoding="utf-8") == "VALIANT_ENV=uat\n"
+
+    updated_kb = copilot_kb.read_text(encoding="utf-8")
+    assert "ConfigStore" in updated_kb
+    assert "depends_on" in updated_kb
+    assert "valiant upgrade" in updated_kb
