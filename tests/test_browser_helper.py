@@ -457,3 +457,36 @@ async def test_capture_failure_artifacts_unique_filenames(tmp_path):
     assert first["screenshot"] != second["screenshot"]
     assert Path(first["screenshot"]).exists()
     assert Path(second["screenshot"]).exists()
+
+
+def test_resolve_launch_target_global_env_and_native_fallback(monkeypatch):
+    """Verify VALIANT_BROWSER_EXECUTABLE (e.g. Island), VALIANT_BROWSER_CHANNEL, and native fallback."""
+    monkeypatch.delenv("VALIANT_BROWSER_EXECUTABLE", raising=False)
+    monkeypatch.delenv("VALIANT_BROWSER_CHANNEL", raising=False)
+
+    # 1. Explicit executable_path or VALIANT_BROWSER_EXECUTABLE takes top priority
+    monkeypatch.setenv("VALIANT_BROWSER_EXECUTABLE", "/Applications/Island.app/Contents/MacOS/Island")
+    assert BrowserHelper.resolve_launch_target() == {
+        "executable_path": "/Applications/Island.app/Contents/MacOS/Island"
+    }
+    assert BrowserHelper.resolve_launch_target(executable_path="/custom/browser") == {
+        "executable_path": "/custom/browser"
+    }
+
+    # 2. VALIANT_BROWSER_CHANNEL sets channel globally, while 'chromium' forces bundled Chromium
+    monkeypatch.delenv("VALIANT_BROWSER_EXECUTABLE")
+    monkeypatch.setenv("VALIANT_BROWSER_CHANNEL", "msedge")
+    assert BrowserHelper.resolve_launch_target() == {"channel": "msedge"}
+    assert BrowserHelper.resolve_launch_target(channel="chrome") == {"channel": "chrome"}
+    assert BrowserHelper.resolve_launch_target(channel="chromium") == {}
+
+    monkeypatch.setenv("VALIANT_BROWSER_CHANNEL", "chromium")
+    assert BrowserHelper.resolve_launch_target() == {}
+
+    # 3. Auto-detection defaults to system Chrome/Edge when present, or {} when absent
+    monkeypatch.delenv("VALIANT_BROWSER_CHANNEL")
+    monkeypatch.setattr(BrowserHelper, "_detect_native_browser_channel", staticmethod(lambda: "chrome"))
+    assert BrowserHelper.resolve_launch_target() == {"channel": "chrome"}
+
+    monkeypatch.setattr(BrowserHelper, "_detect_native_browser_channel", staticmethod(lambda: None))
+    assert BrowserHelper.resolve_launch_target() == {}
