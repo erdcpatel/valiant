@@ -678,12 +678,13 @@ export async function listSharedConfig(): Promise<Record<string, SharedConfigEnt
 export async function upsertSharedConfig(
   key: string,
   value: any,
-  description: string = ''
+  description: string = '',
+  scope: 'env' | 'common' | 'local' = 'env'
 ): Promise<void> {
   const res = await fetch(`${API_BASE}/config/${encodeURIComponent(key)}`, {
     method: 'PUT',
     headers: getEnvHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ value, description }),
+    body: JSON.stringify({ value, description, scope }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -691,8 +692,13 @@ export async function upsertSharedConfig(
   }
 }
 
-export async function deleteSharedConfig(key: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/config/${encodeURIComponent(key)}`, {
+export async function deleteSharedConfig(
+  key: string,
+  scope?: 'env' | 'common' | 'local'
+): Promise<void> {
+  const url = new URL(`${window.location.origin}${API_BASE}/config/${encodeURIComponent(key)}`);
+  if (scope) url.searchParams.set('scope', scope);
+  const res = await fetch(url.toString(), {
     method: 'DELETE',
     headers: getEnvHeaders(),
   });

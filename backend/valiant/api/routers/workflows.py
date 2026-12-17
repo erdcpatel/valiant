@@ -106,6 +106,7 @@ async def resolve_workflow_input_options(
         raw_options = ConfigStore.resolve_options(
             target_field.options_source,
             depends_value=depends_value,
+            env=effective_env,
         )
     else:
         raw_options = target_field.options or []
