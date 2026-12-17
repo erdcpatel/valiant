@@ -38,7 +38,8 @@ class CredentialSetupWorkflow(Workflow):
     )
     version = "1.0.0"
     tags = ["credentials", "security", "setup", "utility"]
-    is_default = True
+    # Operational utility (not a sample template), so keep visible even when templates are hidden
+    is_default = False
 
     action: Literal["set", "delete"] = "set"
     target: str = "the-internet"

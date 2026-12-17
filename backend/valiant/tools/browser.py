@@ -6,6 +6,8 @@ parallel multi-site audits, and Windows Integrated Auth (NTLM/Kerberos SSO).
 """
 import os
 import re
+import shutil
+import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -77,27 +79,103 @@ class BrowserHelper:
         if context is not None and hasattr(context, "log"):
             context.log(message, stream=stream)
 
+    @staticmethod
+    def _detect_native_browser_channel() -> Optional[str]:
+        """
+        Detect a system-installed Chrome or Edge browser so enterprise environments
+        that disallow Playwright's bundled Chromium work out-of-the-box.
+        """
+        if sys.platform == "darwin":
+            if Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome").exists():
+                return "chrome"
+            if Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge").exists():
+                return "msedge"
+            return None
+
+        if sys.platform == "win32":
+            edge_candidates = [
+                shutil.which("msedge"),
+                os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+                os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+            ]
+            if any(p and Path(p).exists() for p in edge_candidates):
+                return "msedge"
+            chrome_candidates = [
+                shutil.which("chrome"),
+                os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+                os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+            ]
+            if any(p and Path(p).exists() for p in chrome_candidates):
+                return "chrome"
+            return None
+
+        # Linux / POSIX
+        if shutil.which("google-chrome") or shutil.which("google-chrome-stable"):
+            return "chrome"
+        if shutil.which("microsoft-edge") or shutil.which("microsoft-edge-stable"):
+            return "msedge"
+        return None
+
+    @classmethod
+    def resolve_launch_target(
+        cls,
+        channel: Optional[str] = None,
+        executable_path: Optional[Union[str, Path]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Resolve browser ``channel`` or ``executable_path`` using:
+        1. Explicit ``executable_path`` or ``VALIANT_BROWSER_EXECUTABLE`` (e.g. Island Browser)
+        2. Explicit ``channel`` or ``VALIANT_BROWSER_CHANNEL`` (``chrome``, ``msedge``, or ``chromium``)
+        3. Auto-detected system Chrome / Edge, falling back to bundled Chromium if none found.
+        """
+        resolved_exe = (
+            str(executable_path).strip()
+            if executable_path
+            else os.environ.get("VALIANT_BROWSER_EXECUTABLE", "").strip()
+        )
+        if resolved_exe:
+            return {"executable_path": resolved_exe}
+
+        raw_channel = (
+            channel.strip()
+            if channel
+            else os.environ.get("VALIANT_BROWSER_CHANNEL", "").strip()
+        )
+        if raw_channel:
+            if raw_channel.lower() == "chromium":
+                return {}
+            return {"channel": raw_channel}
+
+        detected = cls._detect_native_browser_channel()
+        if detected:
+            return {"channel": detected}
+        return {}
+
     @classmethod
     async def launch(
         cls,
         headless: bool = True,
         channel: Optional[str] = None,
+        executable_path: Optional[Union[str, Path]] = None,
         **launch_kwargs: Any,
     ) -> Any:
         """
-        Launch a Playwright Chromium browser instance.
+        Launch a Playwright Chromium-family browser instance.
 
-        Pass ``channel="msedge"`` or ``channel="chrome"`` on Windows to leverage
-        Windows Integrated Auth (NTLM/Kerberos SSO) for corporate intranet portals.
-        Call ``await BrowserHelper.close(browser)`` (or use ``BrowserHelper.session(...)``)
-        to cleanly stop both the browser and underlying Playwright driver.
+        Defaults to an installed native browser (``chrome`` or ``msedge``) when present,
+        or respects global ``VALIANT_BROWSER_CHANNEL`` / ``VALIANT_BROWSER_EXECUTABLE``
+        (e.g., Island Enterprise Browser). Pass ``channel="msedge"`` or ``"chrome"``
+        for Windows Integrated Auth (NTLM/Kerberos SSO), or ``channel="chromium"`` for
+        Playwright's bundled Chromium.
         """
         async_playwright = cls._import_async_playwright()
         pw = await async_playwright().start()
 
-        kwargs: Dict[str, Any] = {"headless": headless, **launch_kwargs}
-        if channel:
-            kwargs["channel"] = channel
+        target_opts = cls.resolve_launch_target(
+            channel=channel,
+            executable_path=executable_path,
+        )
+        kwargs: Dict[str, Any] = {"headless": headless, **target_opts, **launch_kwargs}
 
         try:
             browser = await pw.chromium.launch(**kwargs)
@@ -116,7 +194,9 @@ class BrowserHelper:
                     )
                 ):
                     raise BrowserDependencyError(
-                        "Playwright browser binaries are missing or could not launch. Run:\n"
+                        "Browser binary could not launch. Either install system Chrome/Edge, "
+                        "set VALIANT_BROWSER_EXECUTABLE (e.g. for Island Browser) / "
+                        "VALIANT_BROWSER_CHANNEL=msedge, or run:\n"
                         "  pip install playwright && playwright install chromium\n"
                         f"Details: {exc}"
                     ) from exc

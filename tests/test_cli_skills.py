@@ -43,14 +43,30 @@ def test_cli_skills_install_and_init(tmp_path):
     res_init = runner.invoke(app, ["init", "--dir", str(proj_dir)])
     assert res_init.exit_code == 0
     assert (proj_dir / "workflows" / "starter_workflow.py").is_file()
+    assert (proj_dir / ".env").is_file()
+    assert (proj_dir / ".gitignore").is_file()
+    gitignore_text = (proj_dir / ".gitignore").read_text(encoding="utf-8")
+    assert ".valiant/" in gitignore_text
+    assert "valiant*.db" in gitignore_text
+    assert ".env" in gitignore_text
     assert (proj_dir / ".agents" / "skills" / "authoring-workflows" / "SKILL.md").is_file()
     assert (proj_dir / ".agents" / "skills" / "operating-valiant" / "SKILL.md").is_file()
+    assert (proj_dir / ".github" / "skills" / "authoring-workflows" / "SKILL.md").is_file()
+    assert (proj_dir / ".github" / "skills" / "operating-valiant" / "SKILL.md").is_file()
+    copilot_kb = proj_dir / ".github" / "copilot-instructions.md"
+    assert copilot_kb.is_file()
+    kb_text = copilot_kb.read_text(encoding="utf-8")
+    assert "BrowserHelper" in kb_text
+    assert "CredentialHelper" in kb_text
+    assert "VALIANT_BROWSER_EXECUTABLE" in kb_text
+    assert "mount_valiant" in kb_text
 
-    # Verify --no-skills skips .agents/skills
+    # Verify --no-skills skips .agents/skills and .github/copilot-instructions.md
     proj_no_skills = tmp_path / "proj_no_skills"
     res_no = runner.invoke(app, ["init", "--dir", str(proj_no_skills), "--no-skills"])
     assert res_no.exit_code == 0
     assert not (proj_no_skills / ".agents").exists()
+    assert not (proj_no_skills / ".github").exists()
 
     # Verify --all-agents flag installs to .agents/skills, .claude/skills, and .github/skills
     proj_all = tmp_path / "proj_all_agents"
