@@ -40,7 +40,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-sky-400 bg-clip-text text-transparent">
               VALIANTFLOW
             </span>
-            <span className="ml-2 px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase bg-sky-500/10 text-sky-400 border border-sky-500/20 rounded-full whitespace-nowrap">
+            <span className="hidden xl:inline-flex ml-2 px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase bg-sky-500/10 text-sky-400 border border-sky-500/20 rounded-full whitespace-nowrap">
               v0.0.5 Beta
             </span>
           </div>
@@ -120,17 +120,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             href="/docs"
             target="_blank"
             rel="noreferrer"
-            className="hidden md:flex items-center space-x-1.5 px-3 py-1.5 text-xs font-mono font-medium text-slate-400 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
+            title="API Docs (Swagger)"
+            className="hidden md:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-mono font-medium text-slate-400 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
           >
-            <Terminal className="h-3.5 w-3.5" />
-            <span>API Docs</span>
+            <Terminal className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden xl:inline">API Docs</span>
           </a>
 
           {/* User Sign-In Button / Active Badge */}
           <button
             type="button"
             onClick={onOpenAuth}
-            className={`inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+            className={`inline-flex items-center space-x-2 px-2.5 xl:px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
               currentUser?.authenticated
                 ? 'bg-emerald-950/60 border-emerald-800/80 text-emerald-300 hover:bg-emerald-900/50'
                 : 'bg-slate-900 border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800'

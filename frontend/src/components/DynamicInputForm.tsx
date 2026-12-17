@@ -186,6 +186,8 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {fields.map((field) => {
             const isError = !!errors[field.name];
+            const inputId = `input-${field.name}`;
+            const fieldLabel = field.label || field.name;
 
             return (
               <div
@@ -193,19 +195,19 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
                 className={`space-y-1.5 ${field.type === 'checkbox' ? 'md:col-span-2' : ''}`}
               >
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center space-x-1">
-                    <span>{field.label || field.name}</span>
+                  <label
+                    htmlFor={inputId}
+                    className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center space-x-1"
+                  >
+                    <span>{fieldLabel}</span>
                     {field.required && <span className="text-rose-400">*</span>}
                   </label>
-                  {field.help_text && (
-                    <span className="text-[11px] text-slate-500 truncate max-w-[200px]" title={field.help_text}>
-                      {field.help_text}
-                    </span>
-                  )}
                 </div>
 
                 {field.type === 'select' ? (
                   <select
+                    id={inputId}
+                    aria-label={fieldLabel}
                     value={values[field.name] ?? ''}
                     onChange={(e) => handleChange(field.name, e.target.value)}
                     className={`w-full bg-slate-900 border ${
@@ -219,29 +221,34 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
                     ))}
                   </select>
                 ) : field.type === 'checkbox' ? (
-                  <label className="flex items-center space-x-2.5 pt-2 text-sm text-slate-200 cursor-pointer">
+                  <label
+                    htmlFor={inputId}
+                    className="flex items-center space-x-2.5 pt-1 text-sm text-slate-200 cursor-pointer"
+                  >
                     <input
+                      id={inputId}
                       type="checkbox"
                       checked={!!values[field.name]}
                       onChange={(e) => handleChange(field.name, e.target.checked)}
                       className="h-4 w-4 rounded border-slate-700 bg-slate-900 text-sky-500 focus:ring-sky-500 focus:ring-offset-slate-900"
                     />
-                    <span>{field.help_text || field.label || field.name}</span>
+                    <span className="text-xs text-slate-300">{field.help_text || 'Enable option'}</span>
                   </label>
                 ) : field.type === 'password' ? (
                   <div className="relative">
                     <input
+                      id={inputId}
                       type={showPassword[field.name] ? 'text' : 'password'}
                       value={values[field.name] ?? ''}
                       onChange={(e) => handleChange(field.name, e.target.value)}
-                      placeholder={field.help_text || 'Enter secret...'}
+                      placeholder="Enter secret..."
                       className={`w-full bg-slate-900 border ${
                         isError ? 'border-rose-500' : 'border-slate-800'
                       } rounded-lg px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors pr-10`}
                     />
                     <button
                       type="button"
-                      aria-label={showPassword[field.name] ? `Hide ${field.label || field.name}` : `Show ${field.label || field.name}`}
+                      aria-label={showPassword[field.name] ? `Hide ${fieldLabel}` : `Show ${fieldLabel}`}
                       onClick={() =>
                         setShowPassword((prev) => ({
                           ...prev,
@@ -259,6 +266,7 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
                   </div>
                 ) : field.type === 'number' ? (
                   <input
+                    id={inputId}
                     type="number"
                     value={values[field.name] ?? ''}
                     onChange={(e) =>
@@ -267,14 +275,15 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
                         e.target.value === '' ? '' : Number(e.target.value)
                       )
                     }
-                    placeholder={field.help_text || '0'}
+                    placeholder="0"
                     className={`w-full bg-slate-900 border ${
                       isError ? 'border-rose-500' : 'border-slate-800'
                     } rounded-lg px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors font-mono`}
                   />
                 ) : field.type === 'boolean' ? (
-                  <label className="inline-flex items-center space-x-2 cursor-pointer py-1">
+                  <label htmlFor={inputId} className="inline-flex items-center space-x-2 cursor-pointer py-1">
                     <input
+                      id={inputId}
                       type="checkbox"
                       checked={Boolean(values[field.name])}
                       onChange={(e) => handleChange(field.name, e.target.checked)}
@@ -284,24 +293,32 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
                   </label>
                 ) : field.type === 'json' ? (
                   <textarea
+                    id={inputId}
                     rows={3}
                     value={typeof values[field.name] === 'string' ? values[field.name] : JSON.stringify(values[field.name] ?? '', null, 2)}
                     onChange={(e) => handleChange(field.name, e.target.value)}
-                    placeholder={field.help_text || '{"key": "value"}'}
+                    placeholder='{"key": "value"}'
                     className={`w-full bg-slate-900 border ${
                       isError ? 'border-rose-500' : 'border-slate-800'
                     } rounded-lg px-3.5 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors`}
                   />
                 ) : (
                   <input
+                    id={inputId}
                     type={field.type === 'email' ? 'email' : field.type === 'date' ? 'date' : 'text'}
                     value={values[field.name] ?? ''}
                     onChange={(e) => handleChange(field.name, e.target.value)}
-                    placeholder={field.help_text || `Enter ${field.label || field.name}`}
+                    placeholder={`Enter ${fieldLabel}`}
                     className={`w-full bg-slate-900 border ${
                       isError ? 'border-rose-500' : 'border-slate-800'
                     } rounded-lg px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors`}
                   />
+                )}
+
+                {field.help_text && field.type !== 'checkbox' && field.type !== 'boolean' && (
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    {field.help_text}
+                  </p>
                 )}
 
                 {isError && (
