@@ -525,6 +525,8 @@ class DeployWorkflow(Workflow):
         return [{"value": "api-gw", "label": f"API Gateway ({depends_value or env})"}]
 ```
 - **Browser Input Memory**: Non-sensitive inputs are automatically remembered per `(env, workflow)` in `localStorage` (set `remember=False` to opt out).
+- **Collapsible Advanced Inputs**: Mark secondary/optional parameters with `InputField(..., advanced=True)` so the Run modal collapses them under **Additional / Advanced Parameters (N)** instead of cluttering the screen.
+- **Run Artifacts Viewer & Zip**: Files saved into `.valiant/artifacts/{env}/{run_id}/` appear in the **Artifacts** tab (Live Run & Run Details) with inline preview, individual download, and **Download All (.zip)**.
 - **Shared Config API/UI**: Manage shared keys in `.valiant/config.json` via the Navbar **Config** modal or `GET/PUT/DELETE /api/config`.
 - **Upgrading Existing Repos**: After `pip install --upgrade valiantflow`, run `valiant upgrade` to refresh `.agents/skills/`, `.github/skills/`, and `.github/copilot-instructions.md` without overwriting your workflows or `.env`.
 

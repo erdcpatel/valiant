@@ -10,6 +10,7 @@ import {
   CredentialEntry,
   OptionItem,
   SharedConfigEntry,
+  RunArtifactItem,
 } from './types';
 
 const API_BASE = '/api';
@@ -699,5 +700,38 @@ export async function deleteSharedConfig(key: string): Promise<void> {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || `Failed to delete config (${res.status})`);
   }
+}
+
+export async function listRunArtifacts(runId: string, env?: string): Promise<RunArtifactItem[]> {
+  const targetEnv = env || _activeEnvironment;
+  const url = new URL(`${window.location.origin}${API_BASE}/runs/${encodeURIComponent(runId)}/artifacts`);
+  if (targetEnv) url.searchParams.set('env', targetEnv);
+  const res = await fetch(url.toString(), { headers: getEnvHeaders() });
+  if (!res.ok) {
+    throw new Error(`Failed to list run artifacts (${res.status})`);
+  }
+  const body = await res.json();
+  return body.data || [];
+}
+
+export function getRunArtifactFileUrl(
+  runId: string,
+  relativePath: string,
+  download: boolean = false,
+  env?: string
+): string {
+  const targetEnv = env || _activeEnvironment;
+  const url = new URL(`${window.location.origin}${API_BASE}/runs/${encodeURIComponent(runId)}/artifacts/file`);
+  url.searchParams.set('path', relativePath);
+  if (download) url.searchParams.set('download', 'true');
+  if (targetEnv) url.searchParams.set('env', targetEnv);
+  return url.toString();
+}
+
+export function getRunArtifactsZipUrl(runId: string, env?: string): string {
+  const targetEnv = env || _activeEnvironment;
+  const url = new URL(`${window.location.origin}${API_BASE}/runs/${encodeURIComponent(runId)}/artifacts/zip`);
+  if (targetEnv) url.searchParams.set('env', targetEnv);
+  return url.toString();
 }
 

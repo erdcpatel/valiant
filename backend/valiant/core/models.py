@@ -36,6 +36,7 @@ class InputField(BaseModel):
     options_source: Optional[str] = None
     depends_on: Optional[str] = None
     remember: bool = True
+    advanced: bool = False
     min_value: Optional[float] = None
     max_value: Optional[float] = None
     validation_regex: Optional[str] = None

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { WorkflowRun } from '../types';
 import { StepTimeline } from './StepTimeline';
+import { RunArtifactsPanel } from './RunArtifactsPanel';
 import { WorkflowDAG } from './WorkflowDAG';
 import { AccessibleModal } from './AccessibleModal';
 import { getRunReportUrl, getRunLogUrl } from '../api';
@@ -33,7 +34,7 @@ export const RunDetailModal: React.FC<RunDetailModalProps> = ({
   onOpenComparator,
 }) => {
   const [copied, setCopied] = useState(false);
-  const [viewMode, setViewMode] = useState<'dag' | 'timeline'>('dag');
+  const [viewMode, setViewMode] = useState<'dag' | 'timeline' | 'artifacts'>('dag');
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -295,10 +296,23 @@ export const RunDetailModal: React.FC<RunDetailModalProps> = ({
                   <ListOrdered className="h-3.5 w-3.5" />
                   <span>Linear Timeline</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('artifacts')}
+                  className={`inline-flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+                    viewMode === 'artifacts'
+                      ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span>Artifacts</span>
+                </button>
               </div>
             </div>
 
-            {viewMode === 'dag' ? (
+            {viewMode === 'artifacts' ? (
+              <RunArtifactsPanel runId={run.id} env={run.environment} />
+            ) : viewMode === 'dag' ? (
               <WorkflowDAG
                 steps={run.steps}
                 onSelectNode={(name) => setSelectedNode(name === selectedNode ? null : name)}
