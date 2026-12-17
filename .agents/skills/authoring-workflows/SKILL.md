@@ -464,6 +464,20 @@ class PortalExportWorkflow(Workflow):
             return self.success(f"Checked {len(results)} sites", data={"results": results})
 ```
 
+### Recording Selectors with `playwright codegen`
+
+To build a new portal workflow quickly without guessing DOM selectors:
+1. Record your manual flow using Playwright's codegen inspector:
+   ```bash
+   playwright codegen https://datatables.net/examples/buttons/html5/simple.html
+   ```
+2. Convert the recorded sync actions into async `BrowserHelper` calls:
+   - Replace `sync_playwright` setup with `async with BrowserHelper.session(headless=headless) as browser:` + `await BrowserHelper.new_context(browser, record_trace=True)`.
+   - Keep the recorded `page.get_by_role(...)` / `page.locator(...)` calls and prefix them with `await`.
+   - Pass the download trigger `Locator` directly to `await BrowserHelper.wait_and_download(page, trigger=page.get_by_role("button", name="CSV"), context=context)` so downloads are saved into `.valiant/artifacts/{env}/{run_id}/`.
+   - If the downloaded file is CSV/Parquet/JSON, load it with Polars (`pl.read_csv(dl["path"])`) and return `self.success(..., data=df)` for instant UI table preview.
+3. Reference implementation: `backend/workflows/datatables_filtered_export.py`.
+
 ---
 
 ## 7. Built-in Templates & Client Catalog Isolation
@@ -472,6 +486,7 @@ When ValiantFlow is installed or cloned, default workflows in `backend/workflows
 - **`compact_micro_workflow.py`**: Reference for ultra-minimal functional micro-workflows (`wf = workflow(...)`), direct parameter injection, auto step sequencing, and Polars DataFrame auto-wrapping.
 - **`bom_test_automation.py`**: Reference for multi-repo Git/Maven/Docker upgrade automation, desktop `context.exec`, deployment polling, dual approvals, and `mock_mode` testing.
 - **`sql_query_analytics.py`**: Reference for Polars DataFrame integration, SQL querying, and Parquet caching.
+- **`datatables_filtered_export.py`**: Reference for converting a `playwright codegen` recording into a parameterized filter + CSV download + Polars preview workflow.
 - **`infrastructure_deployment.py`**: Reference for Human-in-the-Loop approval breakpoints and governance trails.
 - **`api_failure_demo.py`**: Reference for error handling, diagnostics, and Smart Resumption.
 - **`demo.py`**: Reference for inputs, conditional branches, and metrics.
