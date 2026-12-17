@@ -17,6 +17,11 @@ export interface InputFieldSchema {
   default?: any;
   help_text?: string;
   options?: string[];
+  searchable?: boolean;
+  options_resolver?: string | null;
+  options_source?: string | null;
+  depends_on?: string | null;
+  remember?: boolean;
   min_value?: number;
   max_value?: number;
   sensitive?: boolean;
@@ -250,4 +255,15 @@ export interface CredentialEntry {
   updated_at?: string | null;
   available: boolean;
   error?: string | null;
+}
+
+export interface OptionItem {
+  value: string;
+  label: string;
+}
+
+export interface SharedConfigEntry {
+  value: any;
+  description?: string;
+  updated_at?: string | null;
 }

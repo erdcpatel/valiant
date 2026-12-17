@@ -501,7 +501,32 @@ When automating a new web portal (such as ELK/Kibana, Jenkins, Splunk, or an int
 6. **Reference Templates**:
    - `backend/workflows/datatables_filtered_export.py` (public filter + CSV download + Polars preview)
    - `backend/workflows/portal_log_download.py` (4 auth modes, session reuse, parallel multi-site audit)
-   - `backend/workflows/credential_setup.py` (OS credential store setup)
+
+### Dynamic, Cascading & Shared Config Inputs
+
+`InputField` supports searchable dropdowns, dynamic API/Python option loaders, cascading parent-child refresh, browser input memory, and shared cross-workflow metadata via `ConfigStore`:
+
+```python
+from valiantflow import ConfigStore, InputField, InputType, Workflow, step
+
+class DeployWorkflow(Workflow):
+    def inputs(self):
+        return [
+            # Loaded from shared .valiant/config.json ("regions") + searchable
+            InputField(name="region", type=InputType.SELECT, options_source="regions", searchable=True),
+            # Automatically refreshes when `region` changes (`clusters_by_region[region]`)
+            InputField(name="cluster", type=InputType.SELECT, options_source="clusters_by_region", depends_on="region", searchable=True),
+            # Dynamic Python/API resolver method on the workflow class
+            InputField(name="service", type=InputType.SELECT, options_resolver="get_services", depends_on="cluster", searchable=True),
+        ]
+
+    async def get_services(self, depends_value=None, env="dev", q=""):
+        # Return strings or [{"value": "...", "label": "..."}]
+        return [{"value": "api-gw", "label": f"API Gateway ({depends_value or env})"}]
+```
+- **Browser Input Memory**: Non-sensitive inputs are automatically remembered per `(env, workflow)` in `localStorage` (set `remember=False` to opt out).
+- **Shared Config API/UI**: Manage shared keys in `.valiant/config.json` via the Navbar **Config** modal or `GET/PUT/DELETE /api/config`.
+- **Upgrading Existing Repos**: After `pip install --upgrade valiantflow`, run `valiant upgrade` to refresh `.agents/skills/`, `.github/skills/`, and `.github/copilot-instructions.md` without overwriting your workflows or `.env`.
 
 ---
 

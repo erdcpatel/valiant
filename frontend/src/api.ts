@@ -8,6 +8,8 @@ import {
   ScheduleConfig,
   WebhookConfig,
   CredentialEntry,
+  OptionItem,
+  SharedConfigEntry,
 } from './types';
 
 const API_BASE = '/api';
@@ -629,6 +631,73 @@ export async function deleteCredential(target: string, username?: string): Promi
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || `Failed to delete credential (${res.status})`);
+  }
+}
+
+export async function resolveInputOptions(
+  workflowId: string,
+  fieldName: string,
+  opts: {
+    q?: string;
+    dependsValue?: string;
+    formValues?: Record<string, any>;
+    env?: string;
+  } = {}
+): Promise<OptionItem[]> {
+  const url = new URL(
+    `${window.location.origin}${API_BASE}/workflows/${encodeURIComponent(workflowId)}/inputs/${encodeURIComponent(fieldName)}/options`
+  );
+  if (opts.q) url.searchParams.set('q', opts.q);
+  if (opts.dependsValue !== undefined && opts.dependsValue !== '') {
+    url.searchParams.set('depends_value', opts.dependsValue);
+  }
+  if (opts.formValues) {
+    url.searchParams.set('context_json', JSON.stringify(opts.formValues));
+  }
+  const targetEnv = opts.env || _activeEnvironment;
+  if (targetEnv) url.searchParams.set('env', targetEnv);
+
+  const res = await fetch(url.toString(), { headers: getEnvHeaders() });
+  if (!res.ok) {
+    throw new Error(`Failed to load options (${res.status})`);
+  }
+  const body = await res.json();
+  return body.data || [];
+}
+
+export async function listSharedConfig(): Promise<Record<string, SharedConfigEntry>> {
+  const res = await fetch(`${API_BASE}/config`, { headers: getEnvHeaders() });
+  if (!res.ok) {
+    throw new Error(`Failed to load shared config (${res.status})`);
+  }
+  const body = await res.json();
+  return body.data || {};
+}
+
+export async function upsertSharedConfig(
+  key: string,
+  value: any,
+  description: string = ''
+): Promise<void> {
+  const res = await fetch(`${API_BASE}/config/${encodeURIComponent(key)}`, {
+    method: 'PUT',
+    headers: getEnvHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ value, description }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `Failed to save config (${res.status})`);
+  }
+}
+
+export async function deleteSharedConfig(key: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/config/${encodeURIComponent(key)}`, {
+    method: 'DELETE',
+    headers: getEnvHeaders(),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `Failed to delete config (${res.status})`);
   }
 }
 

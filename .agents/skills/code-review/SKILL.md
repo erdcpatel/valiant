@@ -20,6 +20,7 @@ This skill defines the rigorous criteria and checklist an AI agent or human revi
 - **Cross-Environment Database Bleed**: Any persistence or query logic in `backend/valiant/db/` that bypasses the `env` parameter or writes to a single shared `valiant.db` instead of `valiant_{env}.db`.
 - **External CDN or PDF Binaries in Reports**: Introducing external CDN scripts/fonts or third-party PDF binaries (wkhtmltopdf/weasyprint) into execution reports. HTML reports must remain 100% self-contained with browser-native `@media print` styling.
 - **Direct Pushes to Main**: Bypassing PR review with direct pushes to `main`. All go-forward code changes must be submitted via feature branch Pull Request (`gh pr create`).
+- **Stale Agent Skills or Missing Client Docs**: Shipping new features, CLI commands, `InputField` capabilities, or env vars without updating `.agents/skills/*`, `backend/valiant/skills/*` (kept in sync), `_COPILOT_INSTRUCTIONS_MD` in `backend/valiant/cli/main.py`, `AGENTS.md`, and `README.md`.
 
 ---
 
@@ -80,6 +81,7 @@ Prior to submitting or pushing any feature, the following validation gates MUST 
 3. **Visual UI/UX Inspection**: Capture visual browser snapshots of all modified or introduced UI pages/drawers/modals to verify styling, alignment, and interactive behavior.
 4. **Dependency Review**: Confirm zero unwanted dependencies introduced (strictly Polars, zero Pandas).
 5. **Cross-Platform Compatibility**: Validate that file paths use `pathlib.Path` or `Path.as_posix()` and UTF-8 encoding is explicitly specified.
+6. **Agent Skills, Copilot KB & Docs Sync (Mandatory)**: Confirm `.agents/skills/*`, `backend/valiant/skills/*`, `_COPILOT_INSTRUCTIONS_MD` (`backend/valiant/cli/main.py`), `AGENTS.md`, `CLAUDE.md`, and `README.md` are all updated for every new feature or behavioral fix.
 
 ---
 

@@ -8,6 +8,7 @@ import { RunDetailModal } from './components/RunDetailModal';
 import { RunComparatorModal } from './components/RunComparatorModal';
 import { AuthModal } from './components/AuthModal';
 import { CredentialsModal } from './components/CredentialsModal';
+import { ConfigModal } from './components/ConfigModal';
 import {
   getWorkflows,
   getRuns,
@@ -89,6 +90,7 @@ export function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
+  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
 
   const handleTabChange = (tab: 'workflows' | 'live' | 'history' | 'automation') => {
     setCurrentTab(tab);
@@ -292,6 +294,7 @@ export function App() {
         currentUser={currentUser}
         onOpenAuth={() => setIsAuthModalOpen(true)}
         onOpenCredentials={() => setIsCredentialsModalOpen(true)}
+        onOpenConfig={() => setIsConfigModalOpen(true)}
         environments={environments}
         activeEnvironment={activeEnvironment}
         onSelectEnvironment={handleSelectEnvironment}
@@ -455,6 +458,12 @@ export function App() {
       <CredentialsModal
         isOpen={isCredentialsModalOpen}
         onClose={() => setIsCredentialsModalOpen(false)}
+      />
+
+      {/* Shared Workflow Config Modal */}
+      <ConfigModal
+        isOpen={isConfigModalOpen}
+        onClose={() => setIsConfigModalOpen(false)}
       />
     </div>
   );

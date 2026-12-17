@@ -25,6 +25,7 @@ from .core.context import WorkflowContext
 from .core.workflow import Workflow, FunctionalWorkflow, step, workflow
 from .core.runner import WorkflowRunner
 from .core.registry import registry, WorkflowRegistry
+from .core.config_store import ConfigStore
 from .tools.git import GitHelper
 from .tools.maven import MavenHelper
 from .tools.docker import DockerHelper
@@ -51,6 +52,7 @@ __all__ = [
     "WorkflowRunner",
     "registry",
     "WorkflowRegistry",
+    "ConfigStore",
     "GitHelper",
     "MavenHelper",
     "DockerHelper",

@@ -123,7 +123,7 @@ Every feature addition or refactoring must strictly satisfy this checklist:
 3. **Cross-Platform & Windows Verification**: Ensure file I/O specifies `encoding="utf-8"`, paths format via `Path.as_posix()`, and shell binaries resolve via `shutil.which`.
 4. **Visual UI/UX Snapshot Review**: Capture actual browser screenshots using Playwright or system Chrome to visually audit layout, spacing, dark-mode color balance, and interactive states.
 5. **Dependency Hygiene**: Verify zero unapproved dependencies are introduced. Tabular data must strictly use **Polars** (zero Pandas).
-6. **Documentation & Agent Skills Sync**: Keep `AGENTS.md`, `CLAUDE.md`, `.agents/skills/authoring-workflows/SKILL.md`, and `.agents/skills/code-review/SKILL.md` synchronized with the new capabilities.
+6. **Documentation & Agent Skills Sync (Mandatory)**: Every feature or behavioral fix MUST keep `AGENTS.md`, `CLAUDE.md`, `README.md`, `.github/copilot-instructions.md`, `_COPILOT_INSTRUCTIONS_MD` (`backend/valiant/cli/main.py`), `.agents/skills/*`, and `backend/valiant/skills/*` synchronized so `valiant init` and `valiant upgrade` always deliver up-to-date agent knowledge.
 
 ---
 
