@@ -469,7 +469,7 @@ class CredentialHelper:
 
         for os_entry in cls._discover_os_credentials():
             target = (os_entry.get("target") or "").strip()
-            if not target or target in seen_targets:
+            if not target or target in seen_targets or "microsoft" in target.lower():
                 continue
             seen_targets.add(target)
             items.append(
