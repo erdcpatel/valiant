@@ -77,11 +77,12 @@ This skill defines the rigorous criteria and checklist an AI agent or human revi
 
 Prior to submitting or pushing any feature, the following validation gates MUST be completed:
 1. **Full Pytest Suite**: Execute `pytest tests/` and verify 100% passing tests (zero failures/errors).
-2. **TypeScript & Frontend Quality**: Execute `cd frontend && npm run build` (zero type errors) and `npm run lint` (zero warnings/errors).
+2. **TypeScript & Frontend Quality**: Execute `cd frontend && npm run lint && npm test && npm run build` (zero warnings/errors, all Vitest specs passing, zero type errors).
 3. **Visual UI/UX Inspection**: Capture visual browser snapshots of all modified or introduced UI pages/drawers/modals to verify styling, alignment, and interactive behavior.
 4. **Dependency Review**: Confirm zero unwanted dependencies introduced (strictly Polars, zero Pandas).
 5. **Cross-Platform Compatibility**: Validate that file paths use `pathlib.Path` or `Path.as_posix()` and UTF-8 encoding is explicitly specified.
 6. **Agent Skills, Copilot KB & Docs Sync (Mandatory)**: Confirm `.agents/skills/*`, `src/valiantflow/skills/*`, `_COPILOT_INSTRUCTIONS_MD` (`src/valiantflow/cli/main.py`), `AGENTS.md`, `CLAUDE.md`, and `README.md` are all updated for every new feature or behavioral fix.
+7. **Post-Push / PR CI Verification Loop (Mandatory)**: After pushing to a PR branch or creating a PR (`gh pr create`), ALWAYS check/watch CI status (`gh pr checks <pr> --watch`) until all checks complete. If any check fails, fetch failed logs (`gh run view <run_id> --log-failed`), fix the root cause, re-run local checks, and push again until all CI checks are green.
 
 ---
 
