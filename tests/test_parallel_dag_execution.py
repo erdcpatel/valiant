@@ -122,15 +122,14 @@ class Parallel10SyncWorkflow(Workflow):
         return self.success("done")
 
 
-@pytest.mark.asyncio
-async def test_10_parallel_async_steps_emit_nonblocking_statuses_and_barrier():
+def test_10_parallel_async_steps_emit_nonblocking_statuses_and_barrier():
     events: List[Tuple[RunEventType, str | None]] = []
 
     async def on_event(ev):
         events.append((ev.event_type, ev.step_name))
 
     runner = WorkflowRunner(Parallel10AsyncWorkflow(), on_event=on_event)
-    result = await runner.run(inputs={})
+    result = asyncio.run(runner.run(inputs={}))
 
     assert result.success is True
     assert result.successful_steps == 11
@@ -192,10 +191,9 @@ def test_websocket_streams_parallel_step_events_in_completion_order():
     assert received.index(("step_started", "Final Aggregate")) > received.index(("step_finished", "Step 01 (0.35s)"))
 
 
-@pytest.mark.asyncio
-async def test_10_parallel_sync_steps_execute_concurrently_without_pool_queueing():
+def test_10_parallel_sync_steps_execute_concurrently_without_pool_queueing():
     runner = WorkflowRunner(Parallel10SyncWorkflow())
-    result = await runner.run(inputs={})
+    result = asyncio.run(runner.run(inputs={}))
 
     assert result.success is True
     assert result.successful_steps == 10
