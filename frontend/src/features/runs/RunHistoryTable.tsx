@@ -17,6 +17,7 @@ import {
   ArrowRightLeft,
   ShieldAlert,
   FileText,
+  CalendarClock,
 } from 'lucide-react';
 
 interface RunHistoryTableProps {
@@ -24,6 +25,7 @@ interface RunHistoryTableProps {
   activeEnvironment?: string;
   onSelectRun: (run: WorkflowRun) => void;
   onRerun: (workflowName: string, inputs: Record<string, any>) => void;
+  onScheduleRun?: (run: WorkflowRun) => void;
   onResume?: (runId: string, fromStep?: string) => void;
   onDeleteRun: (runId: string) => void;
   onPruneRuns?: (keepCount: number) => void;
@@ -36,6 +38,7 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
   activeEnvironment = 'dev',
   onSelectRun,
   onRerun,
+  onScheduleRun,
   onResume,
   onDeleteRun,
   onPruneRuns,
@@ -388,6 +391,16 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
                       >
                         <Play className="h-3.5 w-3.5 fill-current" />
                       </button>
+
+                      {onScheduleRun && (
+                        <button
+                          title="Schedule this run (recurring cron with same inputs)"
+                          onClick={() => onScheduleRun(r)}
+                          className="p-1.5 rounded-md hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 transition-colors"
+                        >
+                          <CalendarClock className="h-3.5 w-3.5" />
+                        </button>
+                      )}
 
                       {onCompareRuns && (
                         <button

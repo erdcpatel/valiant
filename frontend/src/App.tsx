@@ -3,6 +3,7 @@ import { Navbar } from './shared/components/Navbar';
 import { WorkflowsPage } from './features/workflows/WorkflowsPage';
 import { LiveRunPage } from './features/runs/LiveRunPage';
 import { AutomationPage } from './features/automation/AutomationPage';
+import { ScheduleModal } from './features/automation/ScheduleModal';
 import { RunHistoryTable } from './features/runs/RunHistoryTable';
 import { RunDetailModal } from './features/runs/RunDetailModal';
 import { RunComparatorModal } from './features/runs/RunComparatorModal';
@@ -91,6 +92,11 @@ export function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [scheduleDraft, setScheduleDraft] = useState<{
+    isOpen: boolean;
+    workflowName?: string;
+    inputs?: Record<string, any>;
+  }>({ isOpen: false });
 
   const handleTabChange = (tab: 'workflows' | 'live' | 'history' | 'automation') => {
     setCurrentTab(tab);
@@ -335,6 +341,9 @@ export function App() {
                 workflows={workflows}
                 recentRuns={recentRuns}
                 onTriggerRun={handleTriggerRun}
+                onScheduleWorkflow={(workflowName, inputs) =>
+                  setScheduleDraft({ isOpen: true, workflowName, inputs })
+                }
                 activeEnvironment={activeEnvironment}
               />
             )}
@@ -344,6 +353,9 @@ export function App() {
                 key={activeRunId}
                 runId={activeRunId}
                 onBackToWorkflows={() => handleTabChange('workflows')}
+                onScheduleRun={(workflowName, inputs) =>
+                  setScheduleDraft({ isOpen: true, workflowName, inputs })
+                }
                 onSelectRunId={(nextRunId) => {
                   setActiveRunId(nextRunId);
                   const params = new URLSearchParams(window.location.search);
@@ -392,6 +404,13 @@ export function App() {
                   activeEnvironment={activeEnvironment}
                   onSelectRun={setSelectedRunModal}
                   onRerun={handleRerun}
+                  onScheduleRun={(run) =>
+                    setScheduleDraft({
+                      isOpen: true,
+                      workflowName: run.workflow_name,
+                      inputs: run.inputs || {},
+                    })
+                  }
                   onResume={handleResumeRun}
                   onDeleteRun={handleDeleteRun}
                   onPruneRuns={handlePruneRuns}
@@ -419,6 +438,13 @@ export function App() {
         onClose={() => setSelectedRunModal(null)}
         onResumeRun={handleResumeRun}
         onOpenComparator={(runId, env) => handleOpenComparator(runId, undefined, env)}
+        onScheduleRun={(run) =>
+          setScheduleDraft({
+            isOpen: true,
+            workflowName: run.workflow_name,
+            inputs: run.inputs || {},
+          })
+        }
       />
 
       {/* Modal for Side-by-Side Regression and Latency Diffing */}
@@ -465,6 +491,19 @@ export function App() {
         isOpen={isConfigModalOpen}
         onClose={() => setIsConfigModalOpen(false)}
         activeEnvironment={activeEnvironment}
+      />
+
+      {/* Quick Schedule Modal (launched from Run History, Run Details, Live Run, or Workflows) */}
+      <ScheduleModal
+        isOpen={scheduleDraft.isOpen}
+        onClose={() => setScheduleDraft({ isOpen: false })}
+        workflows={workflows}
+        activeEnvironment={activeEnvironment}
+        initialWorkflowName={scheduleDraft.workflowName}
+        initialInputs={scheduleDraft.inputs}
+        onCreated={() => {
+          handleTabChange('automation');
+        }}
       />
     </div>
   );

@@ -21,6 +21,7 @@ interface WorkflowsPageProps {
   workflows: Record<string, WorkflowSchema>;
   recentRuns: WorkflowRun[];
   onTriggerRun: (workflowName: string, inputs: Record<string, any>, meta?: { environment?: string; profile?: string }) => void;
+  onScheduleWorkflow?: (workflowName: string, inputs: Record<string, any>) => void;
   activeEnvironment?: string;
   isLoading?: boolean;
 }
@@ -29,6 +30,7 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
   workflows,
   recentRuns,
   onTriggerRun,
+  onScheduleWorkflow,
   activeEnvironment = 'dev',
   isLoading = false,
 }) => {
@@ -89,7 +91,7 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
             <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">
               Available Workflows
             </p>
-            <p className="text-3xl font-bold text-white mt-1">{workflowList.length}</p>
+            <p className="text-3xl font-bold text-white mt-1">{visibleWorkflows.length}</p>
           </div>
           <div className="h-12 w-12 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400">
             <Layers className="h-6 w-6" />
@@ -417,6 +419,16 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
                     setSelectedWorkflow(null);
                     setModalTab('inputs');
                   }}
+                  onScheduleAction={
+                    onScheduleWorkflow
+                      ? (values) => {
+                          const wfId = selectedWorkflow.id;
+                          setSelectedWorkflow(null);
+                          setModalTab('inputs');
+                          onScheduleWorkflow(wfId, values);
+                        }
+                      : undefined
+                  }
                   isLoading={isLoading}
                 />
               ) : (
