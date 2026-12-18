@@ -256,6 +256,7 @@ export interface CredentialEntry {
   updated_at?: string | null;
   available: boolean;
   error?: string | null;
+  source?: 'valiant' | 'os' | string;
 }
 
 export interface OptionItem {

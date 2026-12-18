@@ -43,6 +43,7 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
   const [editingTarget, setEditingTarget] = useState<string | null>(null);
   const [lookupTarget, setLookupTarget] = useState('');
   const [lookingUp, setLookingUp] = useState(false);
+  const [filterQuery, setFilterQuery] = useState('');
 
   const loadCredentials = useCallback(async () => {
     setLoading(true);
@@ -352,19 +353,33 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
 
           {/* Registered Credentials Table */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
                 Registered Targets ({items.length})
               </h3>
-              <button
-                type="button"
-                onClick={loadCredentials}
-                disabled={loading}
-                className="inline-flex items-center space-x-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span>Refresh</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {items.length > 0 && (
+                  <div className="relative">
+                    <Search className="h-3 w-3 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={filterQuery}
+                      onChange={(e) => setFilterQuery(e.target.value)}
+                      placeholder="Filter targets..."
+                      className="pl-7 pr-2.5 py-1 bg-slate-950/60 border border-slate-800 rounded-md text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-sky-500 w-44"
+                    />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={loadCredentials}
+                  disabled={loading}
+                  className="inline-flex items-center space-x-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+              </div>
             </div>
 
             {items.length === 0 ? (
@@ -384,10 +399,26 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/80 bg-slate-900/50">
-                    {items.map((item) => (
+                    {items
+                      .filter((item) => {
+                        const q = filterQuery.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          item.target.toLowerCase().includes(q) ||
+                          (item.username || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((item) => (
                       <tr key={item.target} className="hover:bg-slate-800/30">
                         <td className="py-3 px-4 font-mono font-semibold text-sky-300">
-                          {item.target}
+                          <div className="flex items-center gap-2">
+                            <span>{item.target}</span>
+                            {item.source === 'os' && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-sans font-medium uppercase tracking-wide bg-slate-800 text-slate-400 border border-slate-700">
+                                OS Store
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 px-4 text-slate-200">{item.username || '-'}</td>
                         <td className="py-3 px-4">
