@@ -239,14 +239,25 @@ Currently stored credentials:
     Target: LegacyGeneric:target=github.com
     Type: Generic
     User: octocat
+
+    Target: LegacyGeneric:target=MicrosoftAccount:user=test@outlook.com
+    Type: Generic
+    User: test@outlook.com
+
+    Target: LegacyGeneric:target=Microsoft_Office_16_ADAL
+    Type: Generic
+    User: corp_user
 """
     parsed = CredentialHelper._parse_cmdkey_output(cmdkey_stdout)
-    assert parsed == [
-        {"target": "elk-prod", "username": "elastic_svc"},
-        {"target": "github.com", "username": "octocat"},
+    assert [p["target"] for p in parsed] == [
+        "elk-prod",
+        "github.com",
+        "MicrosoftAccount:user=test@outlook.com",
+        "Microsoft_Office_16_ADAL",
     ]
 
     # Pre-register 'elk-prod' in Valiant index; OS discovery should not duplicate it
+    # and should auto-filter Microsoft system keys from OS discovery
     CredentialHelper._record_index("elk-prod", "elastic_svc")
     mock_kr = MagicMock()
     mock_kr.get_credential.return_value = SimpleNamespace(username="elastic_svc", password="pw")
@@ -259,6 +270,8 @@ Currently stored credentials:
 
     assert len(items) == 2
     by_target = {item["target"]: item for item in items}
+    assert "MicrosoftAccount:user=test@outlook.com" not in by_target
+    assert "Microsoft_Office_16_ADAL" not in by_target
     assert by_target["elk-prod"]["source"] == "valiant"
     assert by_target["elk-prod"]["available"] is True
     assert by_target["github.com"]["source"] == "os"

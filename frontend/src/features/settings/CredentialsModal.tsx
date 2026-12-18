@@ -388,14 +388,14 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
                 <code className="text-sky-400">valiant credentials set &lt;target&gt; --username &lt;user&gt;</code>.
               </div>
             ) : (
-              <div className="border border-slate-800 rounded-xl overflow-hidden">
-                <table className="w-full text-left text-xs">
+              <div className="border border-slate-800 rounded-xl overflow-x-auto">
+                <table className="w-full table-fixed text-left text-xs">
                   <thead className="bg-slate-950/70 text-slate-400 uppercase tracking-wider text-[10px]">
                     <tr>
-                      <th className="py-2.5 px-4">Target</th>
-                      <th className="py-2.5 px-4">Username</th>
-                      <th className="py-2.5 px-4">OS Store Status</th>
-                      <th className="py-2.5 px-4 text-right">Actions</th>
+                      <th className="py-2.5 px-4 w-[38%]">Target</th>
+                      <th className="py-2.5 px-4 w-[20%]">Username</th>
+                      <th className="py-2.5 px-4 w-[16%]">OS Store Status</th>
+                      <th className="py-2.5 px-4 w-[26%] text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/80 bg-slate-900/50">
@@ -411,17 +411,23 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
                       .map((item) => (
                       <tr key={item.target} className="hover:bg-slate-800/30">
                         <td className="py-3 px-4 font-mono font-semibold text-sky-300">
-                          <div className="flex items-center gap-2">
-                            <span>{item.target}</span>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="truncate" title={item.target}>
+                              {item.target}
+                            </span>
                             {item.source === 'os' && (
-                              <span className="px-1.5 py-0.5 rounded text-[9px] font-sans font-medium uppercase tracking-wide bg-slate-800 text-slate-400 border border-slate-700">
+                              <span className="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-sans font-medium uppercase tracking-wide bg-slate-800 text-slate-400 border border-slate-700">
                                 OS Store
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="py-3 px-4 text-slate-200">{item.username || '-'}</td>
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-4 text-slate-200">
+                          <span className="block truncate" title={item.username || ''}>
+                            {item.username || '-'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
                           {item.available ? (
                             <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                               <CheckCircle2 className="h-3 w-3" />
@@ -437,7 +443,8 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right space-x-2">
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => handleStartEdit(item)}
@@ -487,6 +494,7 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
                               <span>{deletingTarget === item.target ? 'Deleting...' : 'Delete'}</span>
                             </button>
                           )}
+                          </div>
                         </td>
                       </tr>
                     ))}

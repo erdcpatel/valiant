@@ -16,7 +16,7 @@ import zipfile
 import asyncio
 
 from ...core.registry import registry
-from ...core.runner import WorkflowRunner, _ACTIVE_RUNNERS
+from ...core.runner import WorkflowRunner, _ACTIVE_RUNNERS, generate_run_id
 from ...core.models import RunEvent, StepResult, StepStatus, WorkflowResult, WorkflowStatus
 from ...core.environments import normalize_environment, DEFAULT_ENV_DEFINITIONS, get_valiant_home
 from ...reporting.comparator import compare_runs_data
@@ -173,7 +173,7 @@ async def trigger_run(
     target_env = normalize_environment(payload.environment or request.headers.get("x-valiant-env"))
     _enforce_prod_guardrail(target_env, payload.confirm_prod, request, current_user)
     target_profile = payload.profile or target_env
-    run_id = payload.run_id or f"run_{uuid.uuid4().hex[:8]}"
+    run_id = payload.run_id or generate_run_id("run")
 
     # Determine actor (authenticated identity takes precedence to prevent spoofing)
     if current_user.get("authenticated"):
@@ -332,7 +332,7 @@ async def resume_run(
     if payload.override_inputs:
         inputs.update(payload.override_inputs)
 
-    new_run_id = f"run_res_{uuid.uuid4().hex[:8]}"
+    new_run_id = generate_run_id("run_res")
     if current_user.get("authenticated"):
         triggered_by = current_user.get("username", "anonymous")
     else:

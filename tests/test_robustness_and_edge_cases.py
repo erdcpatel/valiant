@@ -314,3 +314,18 @@ def test_valiant_home_defaults_db_to_dot_valiant_and_supports_override(tmp_path,
     assert Path(get_db_path("prod")).resolve() == (explicit_db_dir / "valiant_prod.db").resolve()
 
 
+def test_generate_run_id_human_readable_local_time():
+    """Verify generate_run_id produces local-time sortable IDs with random suffix."""
+    import re
+    from datetime import datetime
+    from valiantflow.core.runner import generate_run_id
+
+    today = datetime.now().strftime("%Y%m%d")
+    rid = generate_run_id("run")
+    res_rid = generate_run_id("run_res")
+
+    assert re.match(rf"^run_{today}_\d{{6}}_[0-9a-f]{{6}}$", rid), rid
+    assert re.match(rf"^run_res_{today}_\d{{6}}_[0-9a-f]{{6}}$", res_rid), res_rid
+    assert generate_run_id("run") != generate_run_id("run")
+
+
