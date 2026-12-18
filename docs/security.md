@@ -27,7 +27,7 @@ Any environment whose ID contains `prod` (such as `prod`) enforces extra protect
 1. **Isolated persistence**: Production runs, logs, and artifacts are stored in `valiant_prod.db`, `.valiant/logs/prod/`, and `.valiant/artifacts/prod/`, completely separate from `dev` and `uat`.
 2. **Explicit confirmation**: Triggering or resuming a production run requires the `X-Valiant-Confirm-Prod: true` header (or `confirm_prod: true` in the request body).
 3. **Role enforcement**: When `VALIANT_AUTH_ENABLED=true`, production triggers, approvals, cancellations, and automation changes require an authenticated `operator` or `admin` session.
-4. **Human-in-the-loop gates**: Add `@wf.approval(...)` or `@step(requires_approval=True, approval_roles=["admin"])` before destructive steps to require explicit operator sign-off with recorded audit notes.
+4. **Human-in-the-loop gates**: Add `@wf.approval(...)` or `@step(requires_approval=True, approval_prompt="...")` before destructive steps to require explicit `operator` or `admin` sign-off with recorded audit notes.
 5. **Webhook verification**: Inbound webhooks support an optional shared secret sent via `X-Valiant-Secret` and verified using constant-time comparison.
 
 ## Secret Masking

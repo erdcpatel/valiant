@@ -147,7 +147,7 @@ Configure execution controls directly on `@step(...)` or `@wf.step(...)`:
 | `parallel_group` | `None` | Group name for concurrent execution of adjacent steps. |
 | `requires_approval` | `False` | Pauses execution before running the step until an operator approves or rejects. |
 | `approval_prompt` | `None` | Message displayed to the approving operator. |
-| `approval_roles` | `[]` | Optional roles permitted to approve (e.g. `["admin", "operator"]`). |
+| `approval_roles` | `[]` | Optional role labels stored as step metadata (runtime `prod` approvals enforce `operator` or `admin` sessions). |
 
 ```python
 @step("Sync Inventory", timeout=120.0, retries=2, requires=["Authenticate"])
