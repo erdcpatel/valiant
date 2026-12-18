@@ -9,6 +9,7 @@ Uses the ``keyring`` library (MIT license):
 """
 import json
 import os
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -301,18 +302,160 @@ class CredentialHelper:
                 "error": str(exc),
             }
 
+    @staticmethod
+    def _parse_cmdkey_output(stdout: str) -> List[Dict[str, str]]:
+        """Parse ``cmdkey /list`` output into ``[{target, username}]`` without secrets."""
+        results: List[Dict[str, str]] = []
+        current_target: Optional[str] = None
+        current_user: str = ""
+        current_type: str = ""
+
+        def _flush() -> None:
+            if not current_target:
+                return
+            if current_type and "generic" not in current_type.lower():
+                return
+            cleaned = current_target
+            for prefix in ("LegacyGeneric:target=", "Domain:target="):
+                if cleaned.startswith(prefix):
+                    cleaned = cleaned[len(prefix):]
+                    break
+            cleaned = cleaned.strip()
+            if cleaned:
+                results.append({"target": cleaned, "username": current_user.strip()})
+
+        for raw_line in (stdout or "").splitlines():
+            line = raw_line.strip()
+            if not line:
+                _flush()
+                current_target = None
+                current_user = ""
+                current_type = ""
+                continue
+            if line.lower().startswith("target:"):
+                _flush()
+                current_target = line.split(":", 1)[1].strip()
+                current_user = ""
+                current_type = ""
+            elif line.lower().startswith("type:"):
+                current_type = line.split(":", 1)[1].strip()
+            elif line.lower().startswith("user:"):
+                current_user = line.split(":", 1)[1].strip()
+
+        _flush()
+        return results
+
+    @classmethod
+    def _discover_windows_credentials(cls) -> List[Dict[str, str]]:
+        """
+        Enumerate generic credentials from Windows Credential Manager without reading
+        secret blobs. Uses ``CredEnumerateW`` first, with ``cmdkey /list`` fallback.
+        """
+        if os.name != "nt":
+            return []
+
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class _CREDENTIALW(ctypes.Structure):
+                _fields_ = [
+                    ("Flags", wintypes.DWORD),
+                    ("Type", wintypes.DWORD),
+                    ("TargetName", wintypes.LPWSTR),
+                    ("Comment", wintypes.LPWSTR),
+                    ("LastWritten", wintypes.FILETIME),
+                    ("CredentialBlobSize", wintypes.DWORD),
+                    ("CredentialBlob", wintypes.LPVOID),
+                    ("Persist", wintypes.DWORD),
+                    ("AttributeCount", wintypes.DWORD),
+                    ("Attributes", wintypes.LPVOID),
+                    ("TargetAlias", wintypes.LPWSTR),
+                    ("UserName", wintypes.LPWSTR),
+                ]
+
+            p_cred = ctypes.POINTER(_CREDENTIALW)
+            pp_cred = ctypes.POINTER(p_cred)
+            advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+            advapi32.CredEnumerateW.argtypes = [
+                wintypes.LPCWSTR,
+                wintypes.DWORD,
+                ctypes.POINTER(wintypes.DWORD),
+                ctypes.POINTER(pp_cred),
+            ]
+            advapi32.CredEnumerateW.restype = wintypes.BOOL
+            advapi32.CredFree.argtypes = [wintypes.LPVOID]
+            advapi32.CredFree.restype = None
+
+            count = wintypes.DWORD(0)
+            creds_ptr = pp_cred()
+            ok = advapi32.CredEnumerateW(None, 0, ctypes.byref(count), ctypes.byref(creds_ptr))
+            if not ok:
+                err = ctypes.get_last_error()
+                # ERROR_NOT_FOUND (1168) simply means no credentials exist
+                if err == 1168:
+                    return []
+                raise OSError(err, f"CredEnumerateW failed with error {err}")
+
+            items: List[Dict[str, str]] = []
+            try:
+                for idx in range(count.value):
+                    cred = creds_ptr[idx].contents
+                    if cred.Type != 1:  # CRED_TYPE_GENERIC
+                        continue
+                    target = (cred.TargetName or "").strip()
+                    if target.startswith("LegacyGeneric:target="):
+                        target = target[len("LegacyGeneric:target="):].strip()
+                    if not target:
+                        continue
+                    items.append(
+                        {
+                            "target": target,
+                            "username": (cred.UserName or "").strip(),
+                        }
+                    )
+            finally:
+                if creds_ptr:
+                    advapi32.CredFree(creds_ptr)
+            return items
+        except Exception:
+            try:
+                res = subprocess.run(
+                    ["cmdkey", "/list"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                    check=False,
+                )
+                if res.returncode == 0 and res.stdout:
+                    return cls._parse_cmdkey_output(res.stdout)
+            except Exception:
+                pass
+            return []
+
+    @classmethod
+    def _discover_os_credentials(cls) -> List[Dict[str, str]]:
+        """Discover existing OS credential store entries (metadata only, never secrets)."""
+        if os.name == "nt":
+            return cls._discover_windows_credentials()
+        return []
+
     @classmethod
     def list_credentials(cls) -> List[Dict[str, Any]]:
         """
-        List registered credential targets from ``.valiant/credentials.json`` along with
-        live OS credential store availability (never returns passwords).
+        List registered credential targets from ``.valiant/credentials.json`` merged with
+        live OS credential store discovery (e.g. Windows Credential Manager), never
+        returning passwords.
         """
         index = cls._load_index()
         items: List[Dict[str, Any]] = []
+        seen_targets = set()
+
         for target in sorted(index.keys()):
             entry = index[target]
             username = str(entry.get("username") or "")
             status = cls.check_credential(target, username=username or None)
+            seen_targets.add(target)
             items.append(
                 {
                     "target": target,
@@ -320,6 +463,24 @@ class CredentialHelper:
                     "updated_at": entry.get("updated_at"),
                     "available": status["available"],
                     "error": status["error"],
+                    "source": "valiant",
                 }
             )
+
+        for os_entry in cls._discover_os_credentials():
+            target = (os_entry.get("target") or "").strip()
+            if not target or target in seen_targets:
+                continue
+            seen_targets.add(target)
+            items.append(
+                {
+                    "target": target,
+                    "username": (os_entry.get("username") or "").strip(),
+                    "updated_at": None,
+                    "available": True,
+                    "error": None,
+                    "source": "os",
+                }
+            )
+
         return items

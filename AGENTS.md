@@ -124,11 +124,12 @@ valiant/
 
 Every feature addition or refactoring must strictly satisfy this checklist:
 1. **Automated Pytest Suite**: Execute `pytest tests/` (100% passing across all suites).
-2. **Frontend Type Checking & Bundling**: Execute `cd frontend && npm run lint && npm run build` (0 TypeScript compiler errors, 0 Oxlint errors).
+2. **Frontend Type Checking, Unit Tests & Bundling**: Execute `cd frontend && npm run lint && npm test && npm run build` (0 Oxlint warnings/errors, all Vitest tests passing, 0 TypeScript compiler errors).
 3. **Cross-Platform & Windows Verification**: Ensure file I/O specifies `encoding="utf-8"`, paths format via `Path.as_posix()`, and shell binaries resolve via `shutil.which`.
 4. **Visual UI/UX Snapshot Review**: Capture actual browser screenshots using Playwright or system Chrome to visually audit layout, spacing, dark-mode color balance, and interactive states.
 5. **Dependency Hygiene**: Verify zero unapproved dependencies are introduced. Tabular data must strictly use **Polars** (zero Pandas).
 6. **Documentation & Agent Skills Sync (Mandatory)**: Every feature or behavioral fix MUST keep `AGENTS.md`, `CLAUDE.md`, `README.md`, `.github/copilot-instructions.md`, `_COPILOT_INSTRUCTIONS_MD` (`src/valiantflow/cli/main.py`), `.agents/skills/*`, and `src/valiantflow/skills/*` synchronized so `valiant init` and `valiant upgrade` always deliver up-to-date agent knowledge.
+7. **Post-Push / PR CI Verification Loop (Mandatory)**: After pushing to a PR branch or opening a PR (`gh pr create`), ALWAYS watch CI checks (`gh pr checks <pr> --watch`) until completion. If any check fails, inspect failed logs (`gh run view <run_id> --log-failed`), fix the issue, verify locally, and push again until all checks pass.
 
 ---
 

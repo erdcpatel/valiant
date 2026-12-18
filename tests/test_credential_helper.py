@@ -218,3 +218,49 @@ def test_list_check_and_api_credentials_never_expose_password(tmp_path, monkeypa
         r_del = cli_runner.invoke(cli_app, ["credentials", "delete", "portal-x"])
         assert r_del.exit_code == 0
         assert CredentialHelper.list_credentials() == []
+
+
+def test_parse_cmdkey_output_and_merge_os_credentials(tmp_path, monkeypatch):
+    """Verify cmdkey /list parsing and merging with .valiant/credentials.json."""
+    monkeypatch.setenv("VALIANT_CREDENTIALS_INDEX", str(tmp_path / "credentials.json"))
+
+    cmdkey_stdout = """
+Currently stored credentials:
+
+    Target: LegacyGeneric:target=elk-prod
+    Type: Generic
+    User: elastic_svc
+    Local machine persistence
+
+    Target: Domain:target=CORP-DC01
+    Type: Domain Password
+    User: CORP\\admin
+
+    Target: LegacyGeneric:target=github.com
+    Type: Generic
+    User: octocat
+"""
+    parsed = CredentialHelper._parse_cmdkey_output(cmdkey_stdout)
+    assert parsed == [
+        {"target": "elk-prod", "username": "elastic_svc"},
+        {"target": "github.com", "username": "octocat"},
+    ]
+
+    # Pre-register 'elk-prod' in Valiant index; OS discovery should not duplicate it
+    CredentialHelper._record_index("elk-prod", "elastic_svc")
+    mock_kr = MagicMock()
+    mock_kr.get_credential.return_value = SimpleNamespace(username="elastic_svc", password="pw")
+
+    with (
+        patch.object(CredentialHelper, "_import_keyring", return_value=mock_kr),
+        patch.object(CredentialHelper, "_discover_os_credentials", return_value=parsed),
+    ):
+        items = CredentialHelper.list_credentials()
+
+    assert len(items) == 2
+    by_target = {item["target"]: item for item in items}
+    assert by_target["elk-prod"]["source"] == "valiant"
+    assert by_target["elk-prod"]["available"] is True
+    assert by_target["github.com"]["source"] == "os"
+    assert by_target["github.com"]["username"] == "octocat"
+    assert by_target["github.com"]["available"] is True
