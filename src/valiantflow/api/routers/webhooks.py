@@ -176,6 +176,8 @@ def create_new_webhook(
     _enforce_prod_guardrail(target_env, True, request, current_user)
 
     if not registry.get(payload.workflow_name):
+        registry.discover()
+    if not registry.get(payload.workflow_name):
         raise HTTPException(status_code=400, detail=f"Workflow '{payload.workflow_name}' not found")
 
     hook_data = {

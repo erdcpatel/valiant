@@ -65,3 +65,5 @@ valiant skills install --global
 | Query Polars artifact | `GET /api/runs/{run_id}/steps/{step_name}/tabular/data?env=dev` |
 | Live WebSocket stream | `WS /api/ws/runs/{run_id}` |
 | Schedules & Webhooks | `GET/POST /api/schedules`, `GET/POST /api/webhooks`, `POST /api/webhooks/{token}` |
+
+> **UI Scheduling Tip:** Operators can schedule any workflow directly from **Run History**, **Run Details**, a finished **Live Run**, or the **Workflow Launch** modal (`Schedule...`), using the **Daily / Interval / Weekly / Custom Cron** cadence picker (local time → UTC cron) and schema-driven `DynamicInputForm` inputs.

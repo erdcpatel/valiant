@@ -66,7 +66,9 @@ def create_new_schedule(
     target_env = normalize_environment(payload.environment or x_valiant_env or "dev")
     _enforce_prod_guardrail(target_env, True, request, current_user)
 
-    # Validate workflow exists
+    # Validate workflow exists (discover if registry is not yet populated)
+    if not registry.get(payload.workflow_name):
+        registry.discover()
     if not registry.get(payload.workflow_name):
         raise HTTPException(status_code=400, detail=f"Workflow '{payload.workflow_name}' not found")
 

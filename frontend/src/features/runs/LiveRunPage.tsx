@@ -23,15 +23,17 @@ import {
   FileText,
   Download,
   AlertCircle,
+  CalendarClock,
 } from 'lucide-react';
 
 interface LiveRunPageProps {
   runId: string;
   onBackToWorkflows: () => void;
   onSelectRunId?: (runId: string) => void;
+  onScheduleRun?: (workflowName: string, inputs: Record<string, any>) => void;
 }
 
-export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflows, onSelectRunId }) => {
+export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflows, onSelectRunId, onScheduleRun }) => {
   const [run, setRun] = useState<WorkflowRun | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState<string | null>(null);
@@ -450,6 +452,18 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
             >
               <StopCircle className="h-4 w-4" />
               <span>{isCancelling ? 'Cancelling...' : 'Cancel Run'}</span>
+            </button>
+          )}
+
+          {!isRunning && run?.workflow_name && onScheduleRun && (
+            <button
+              type="button"
+              onClick={() => onScheduleRun(run.workflow_name, run.inputs || {})}
+              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 transition-colors"
+              title="Schedule this workflow with this run's inputs"
+            >
+              <CalendarClock className="h-4 w-4" />
+              <span>Schedule</span>
             </button>
           )}
 

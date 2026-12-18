@@ -147,3 +147,54 @@ def test_webhooks_api_endpoints():
         # 7. Delete webhook
         res = client.delete(f"/api/webhooks/config/{hook_id}", headers={"X-Valiant-Env": "dev"})
         assert res.status_code == 200
+
+
+def test_schedule_creation_discovers_registry_and_validates_errors(tmp_path, monkeypatch):
+    """Ensure POST /api/schedules auto-discovers workflows and returns clear 400 errors."""
+    from valiantflow.core.registry import registry
+
+    monkeypatch.setenv("VALIANT_DATA_DIR", str(tmp_path))
+    registry._workflows.clear()
+
+    with TestClient(app) as client:
+        # Should succeed even if registry started empty
+        res = client.post(
+            "/api/schedules",
+            json={
+                "name": "Daily Demo",
+                "workflow_name": "demo",
+                "cron_expression": "0 9 * * *",
+                "inputs": {"max_items": 5},
+            },
+            headers={"X-Valiant-Env": "dev"},
+        )
+        assert res.status_code == 200
+        sched_id = res.json()["data"]["id"]
+        client.delete(f"/api/schedules/{sched_id}", headers={"X-Valiant-Env": "dev"})
+
+        # Unknown workflow -> 400
+        bad_wf = client.post(
+            "/api/schedules",
+            json={
+                "name": "Missing WF",
+                "workflow_name": "nonexistent_wf_xyz",
+                "cron_expression": "0 9 * * *",
+                "inputs": {},
+            },
+            headers={"X-Valiant-Env": "dev"},
+        )
+        assert bad_wf.status_code == 400
+        assert "not found" in bad_wf.json()["detail"].lower()
+
+        # Invalid cron -> 400
+        bad_cron = client.post(
+            "/api/schedules",
+            json={
+                "name": "Bad Cron",
+                "workflow_name": "demo",
+                "cron_expression": "invalid-cron",
+                "inputs": {},
+            },
+            headers={"X-Valiant-Env": "dev"},
+        )
+        assert bad_cron.status_code == 400

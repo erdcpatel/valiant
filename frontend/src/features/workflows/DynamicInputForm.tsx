@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { InputFieldSchema } from '../../types';
 import { SearchableSelect } from './SearchableSelect';
 import {
@@ -10,6 +10,7 @@ import {
   RotateCcw,
   ChevronDown,
   ChevronRight,
+  CalendarClock,
 } from 'lucide-react';
 
 interface DynamicInputFormProps {
@@ -20,6 +21,10 @@ interface DynamicInputFormProps {
   onSubmit: (values: Record<string, any>, meta?: { environment?: string; profile?: string }) => void;
   isLoading?: boolean;
   submitLabel?: string;
+  initialValues?: Record<string, any>;
+  onValuesChange?: (values: Record<string, any>) => void;
+  hideSubmit?: boolean;
+  onScheduleAction?: (values: Record<string, any>) => void;
 }
 
 function storageKeyFor(workflowId: string | undefined, env: string): string | null {
@@ -87,10 +92,15 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
   activeEnvironment = 'dev',
   onSubmit,
   isLoading = false,
+  initialValues,
+  onValuesChange,
+  hideSubmit = false,
+  onScheduleAction,
 }) => {
   const [values, setValues] = useState<Record<string, any>>(() => ({
     ...buildInitialValues(fields, profiles, activeEnvironment),
     ...loadRememberedValues(workflowId, activeEnvironment, fields),
+    ...(initialValues || {}),
   }));
   const [showPassword, setShowPassword] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -106,8 +116,14 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
   );
   const isAdvancedExpanded = showAdvanced || hasAdvancedError;
 
-  // Persist non-sensitive remembered inputs in browser localStorage
+  const onValuesChangeRef = useRef(onValuesChange);
   useEffect(() => {
+    onValuesChangeRef.current = onValuesChange;
+  }, [onValuesChange]);
+
+  // Persist non-sensitive remembered inputs in browser localStorage and notify parent if requested
+  useEffect(() => {
+    onValuesChangeRef.current?.(values);
     const key = storageKeyFor(workflowId, activeEnvironment);
     if (!key) return;
     try {
@@ -193,9 +209,13 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
     });
   };
 
+  const WrapperTag = hideSubmit ? 'div' : 'form';
+  const wrapperProps = hideSubmit ? {} : { onSubmit: handleSubmit };
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <WrapperTag {...wrapperProps} className={hideSubmit ? 'space-y-4' : 'space-y-6'}>
       {/* Environment Context Banner */}
+      {!hideSubmit && (
       <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800/80 flex items-center justify-between text-xs">
         <div className="flex items-center space-x-2.5">
           <span
@@ -222,9 +242,10 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
           </span>
         )}
       </div>
+      )}
 
       {/* Production Safeguard Warning */}
-      {isProd && (
+      {!hideSubmit && isProd && (
         <div className="p-4 rounded-2xl bg-rose-950/30 border border-rose-500/30 space-y-3 animate-fadeIn">
           <div className="flex items-start space-x-3">
             <ShieldAlert className="h-5 w-5 text-rose-400 flex-shrink-0 mt-0.5" />
@@ -480,6 +501,7 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
       )}
 
       {/* Submit Execution Button */}
+      {!hideSubmit && (
       <div className="pt-2 flex items-center gap-3">
         {fields.length > 0 && workflowId && (
           <button
@@ -502,6 +524,18 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
             <span>Reset Defaults</span>
           </button>
         )}
+        {onScheduleAction && (
+          <button
+            type="button"
+            onClick={() => onScheduleAction(values)}
+            disabled={isLoading}
+            className="inline-flex items-center space-x-1.5 px-4 py-3.5 text-xs font-semibold text-sky-300 hover:text-white bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 rounded-xl transition-colors shrink-0 disabled:opacity-50"
+            title="Schedule this workflow with these inputs"
+          >
+            <CalendarClock className="h-4 w-4" />
+            <span>Schedule...</span>
+          </button>
+        )}
         <button
           type="submit"
           disabled={isLoading || (isProd && !prodConfirmed)}
@@ -521,6 +555,7 @@ export const DynamicInputForm: React.FC<DynamicInputFormProps> = ({
           </span>
         </button>
       </div>
-    </form>
+      )}
+    </WrapperTag>
   );
 };

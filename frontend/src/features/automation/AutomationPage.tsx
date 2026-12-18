@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { AccessibleModal } from '../../shared/components/AccessibleModal';
+import { ScheduleModal } from './ScheduleModal';
 import {
   Clock,
   Radio,
@@ -10,7 +11,6 @@ import {
   Check,
   AlertCircle,
   CheckCircle2,
-  Calendar,
   Zap,
   RefreshCw,
   ShieldCheck,
@@ -18,11 +18,9 @@ import {
 } from 'lucide-react';
 import {
   getSchedules,
-  createSchedule,
   toggleSchedule,
   runScheduleNow,
   deleteSchedule,
-  validateCron,
   getWebhooks,
   createWebhook,
   toggleWebhook,
@@ -36,14 +34,6 @@ interface AutomationPageProps {
   activeEnvironment: string;
   onViewRunDetail?: (runId: string) => void;
 }
-
-const CRON_PRESETS = [
-  { label: 'Every 5 min', expr: '*/5 * * * *', desc: 'Every 5 minutes' },
-  { label: 'Every 15 min', expr: '*/15 * * * *', desc: 'Every 15 minutes' },
-  { label: 'Hourly', expr: '0 * * * *', desc: 'Every hour at minute 0' },
-  { label: 'Daily (Midnight)', expr: '0 0 * * *', desc: 'Every day at 00:00 UTC' },
-  { label: 'Weekdays 9 AM', expr: '0 9 * * 1-5', desc: 'Mon-Fri at 09:00 UTC' },
-];
 
 export const AutomationPage: React.FC<AutomationPageProps> = ({
   workflows,
@@ -61,29 +51,28 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [isWebhookModalOpen, setIsWebhookModalOpen] = useState(false);
 
-  // Schedule form state
-  const [schedName, setSchedName] = useState('');
-  const [schedWorkflow, setSchedWorkflow] = useState('');
-  const [schedCron, setSchedCron] = useState('0 * * * *');
-  const [schedInputs, setSchedInputs] = useState('{}');
-  const [cronValidation, setCronValidation] = useState<{
-    valid: boolean;
-    human_description?: string;
-    next_runs?: string[];
-    error?: string;
-  } | null>(null);
-
   // Webhook form state
   const [hookName, setHookName] = useState('');
   const [hookWorkflow, setHookWorkflow] = useState('');
   const [hookSecret, setHookSecret] = useState('');
   const [hookParamMap, setHookParamMap] = useState('{}');
+  const [showWebhookTemplates, setShowWebhookTemplates] = useState(false);
+  const [webhookModalError, setWebhookModalError] = useState<string | null>(null);
+  const [webhookSubmitting, setWebhookSubmitting] = useState(false);
 
   // Copy feedback state
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
-  const workflowList = Object.values(workflows);
+  const workflowList = useMemo(() => Object.values(workflows), [workflows]);
+  const hasCustomWorkflows = useMemo(
+    () => workflowList.some((w) => !w.is_default),
+    [workflowList]
+  );
+  const visibleWebhookWorkflows = useMemo(() => {
+    if (showWebhookTemplates || !hasCustomWorkflows) return workflowList;
+    return workflowList.filter((w) => !w.is_default);
+  }, [workflowList, hasCustomWorkflows, showWebhookTemplates]);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -125,22 +114,6 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
     };
   }, [activeEnvironment]);
 
-  // Live validation for cron expressions
-  useEffect(() => {
-    if (!schedCron.trim()) {
-      return;
-    }
-    const timer = setTimeout(async () => {
-      try {
-        const val = await validateCron(schedCron);
-        setCronValidation(val);
-      } catch {
-        setCronValidation({ valid: false, error: 'Validation request failed' });
-      }
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [schedCron]);
-
   const handleToggleSchedule = async (sched: ScheduleConfig) => {
     setActionLoadingId(`sched-toggle-${sched.id}`);
     try {
@@ -177,40 +150,6 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
       setError(err.message);
     } finally {
       setActionLoadingId(null);
-    }
-  };
-
-  const handleCreateScheduleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!schedName.trim() || !schedWorkflow) {
-      setError('Please provide a schedule name and select a target workflow.');
-      return;
-    }
-    let parsedInputs = {};
-    try {
-      if (schedInputs.trim()) {
-        parsedInputs = JSON.parse(schedInputs);
-      }
-    } catch {
-      setError('Schedule inputs must be valid JSON');
-      return;
-    }
-
-    try {
-      await createSchedule({
-        name: schedName.trim(),
-        workflow_name: schedWorkflow,
-        cron_expression: schedCron.trim(),
-        inputs: parsedInputs,
-      });
-      setIsScheduleModalOpen(false);
-      setSchedName('');
-      setSchedInputs('{}');
-      setSuccessNotice(`Scheduled "${schedName}" successfully`);
-      setTimeout(() => setSuccessNotice(null), 3000);
-      loadData();
-    } catch (err: any) {
-      setError(err.message);
     }
   };
 
@@ -255,8 +194,9 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
 
   const handleCreateWebhookSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setWebhookModalError(null);
     if (!hookName.trim() || !hookWorkflow) {
-      setError('Please provide a webhook name and select a target workflow.');
+      setWebhookModalError('Please provide a webhook name and select a target workflow.');
       return;
     }
     let parsedParamMap = {};
@@ -265,10 +205,11 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
         parsedParamMap = JSON.parse(hookParamMap);
       }
     } catch {
-      setError('Parameter mapping must be valid JSON');
+      setWebhookModalError('Parameter mapping must be valid JSON');
       return;
     }
 
+    setWebhookSubmitting(true);
     try {
       await createWebhook({
         name: hookName.trim(),
@@ -284,7 +225,9 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
       setTimeout(() => setSuccessNotice(null), 3000);
       loadData();
     } catch (err: any) {
-      setError(err.message);
+      setWebhookModalError(err.message || 'Failed to create webhook');
+    } finally {
+      setWebhookSubmitting(false);
     }
   };
 
@@ -295,7 +238,6 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
     setTimeout(() => setCopiedToken(null), 2000);
   };
 
-  const effectiveCronValidation = schedCron.trim() ? cronValidation : null;
   const formatTime = (isoString?: string | null) => {
     if (!isoString) return 'Never';
     try {
@@ -351,28 +293,25 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
 
           {subTab === 'schedules' ? (
             <button
-              onClick={() => {
-                if (workflowList.length > 0 && !schedWorkflow) {
-                  setSchedWorkflow(workflowList[0].name);
-                }
-                setIsScheduleModalOpen(true);
-              }}
-              className="flex items-center space-x-2 px-4 py-2 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm shadow-sky-500/20 transition-all"
+              onClick={() => setIsScheduleModalOpen(true)}
+              className="flex items-center space-x-2 px-4 py-2 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm shadow-sky-500/20 transition-all whitespace-nowrap shrink-0"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 shrink-0" />
               <span>New Schedule</span>
             </button>
           ) : (
             <button
               onClick={() => {
-                if (workflowList.length > 0 && !hookWorkflow) {
-                  setHookWorkflow(workflowList[0].name);
+                setWebhookModalError(null);
+                const firstWf = visibleWebhookWorkflows[0] || workflowList[0];
+                if (firstWf && (!hookWorkflow || !workflows[hookWorkflow])) {
+                  setHookWorkflow(firstWf.id);
                 }
                 setIsWebhookModalOpen(true);
               }}
-              className="flex items-center space-x-2 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm shadow-indigo-500/20 transition-all"
+              className="flex items-center space-x-2 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm shadow-indigo-500/20 transition-all whitespace-nowrap shrink-0"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 shrink-0" />
               <span>New Webhook</span>
             </button>
           )}
@@ -490,10 +429,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                 {activeEnvironment.toUpperCase()}.
               </p>
               <button
-                onClick={() => {
-                  if (workflowList.length > 0 && !schedWorkflow) setSchedWorkflow(workflowList[0].name);
-                  setIsScheduleModalOpen(true);
-                }}
+                onClick={() => setIsScheduleModalOpen(true)}
                 className="inline-flex items-center space-x-2 px-3.5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -553,7 +489,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <div className="inline-block px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-amber-300 font-mono">
+                          <div className="inline-block px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-amber-300 font-mono whitespace-nowrap">
                             {sched.cron_expression}
                           </div>
                           {sched.human_description && (
@@ -601,7 +537,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                             <button
                               onClick={() => handleRunScheduleNow(sched)}
                               disabled={isRunning}
-                              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/20 text-xs font-semibold transition-colors disabled:opacity-50"
+                              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/20 text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
                               title="Trigger immediate execution"
                             >
                               <Play className={`h-3 w-3 fill-sky-400 ${isRunning ? 'animate-spin' : ''}`} />
@@ -778,157 +714,18 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
       )}
 
       {/* CREATE SCHEDULE MODAL */}
-      <AccessibleModal
+      {/* CREATE SCHEDULE MODAL */}
+      <ScheduleModal
         isOpen={isScheduleModalOpen}
         onClose={() => setIsScheduleModalOpen(false)}
-        ariaLabel="Create Scheduled Cron"
-      >
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl p-6 space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center space-x-2.5">
-                <div className="p-2 rounded-lg bg-sky-500/10 text-sky-400">
-                  <Calendar className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-white">Create Scheduled Cron</h3>
-                  <p className="text-xs text-slate-400">
-                    Runs in <span className="uppercase text-sky-400 font-mono">{activeEnvironment}</span>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Close create schedule modal"
-                onClick={() => setIsScheduleModalOpen(false)}
-                className="text-slate-400 hover:text-slate-200 text-lg"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateScheduleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Schedule Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Nightly Database Cleanup"
-                  value={schedName}
-                  onChange={(e) => setSchedName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-sky-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Target Workflow
-                </label>
-                <select
-                  value={schedWorkflow}
-                  onChange={(e) => setSchedWorkflow(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
-                >
-                  {workflowList.map((wf) => (
-                    <option key={wf.name} value={wf.name}>
-                      {wf.name} — {wf.description}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-semibold uppercase text-slate-400">
-                    Cron Cadence (5-field or interval)
-                  </label>
-                </div>
-
-                {/* Quick Presets */}
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {CRON_PRESETS.map((preset) => (
-                    <button
-                      type="button"
-                      key={preset.label}
-                      onClick={() => setSchedCron(preset.expr)}
-                      className={`text-[11px] px-2 py-0.5 rounded border transition-colors ${
-                        schedCron === preset.expr
-                          ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                          : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
-                </div>
-
-                <input
-                  type="text"
-                  required
-                  placeholder="0 * * * * or */15 * * * *"
-                  value={schedCron}
-                  onChange={(e) => setSchedCron(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 font-mono rounded-lg px-3 py-2 text-sm text-amber-300 focus:outline-none focus:border-sky-500"
-                />
-
-                {/* Live validation feedback */}
-                {effectiveCronValidation && (
-                  <div className="mt-2 p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs">
-                    {effectiveCronValidation.valid ? (
-                      <div className="space-y-1">
-                        <div className="text-emerald-400 flex items-center space-x-1.5">
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                          <span className="font-medium">{effectiveCronValidation.human_description}</span>
-                        </div>
-                        {effectiveCronValidation.next_runs && effectiveCronValidation.next_runs.length > 0 && (
-                          <div className="text-slate-400 font-mono text-[11px] pl-5">
-                            Next fire: {formatTime(effectiveCronValidation.next_runs[0])}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="text-rose-400 flex items-center space-x-1.5">
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                        <span>Invalid expression: {effectiveCronValidation.error}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Workflow Inputs (JSON Object)
-                </label>
-                <textarea
-                  rows={3}
-                  value={schedInputs}
-                  onChange={(e) => setSchedInputs(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 font-mono rounded-lg px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-sky-500"
-                  placeholder='{ "threshold": 50 }'
-                />
-              </div>
-
-              <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setIsScheduleModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-200"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={effectiveCronValidation?.valid === false}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm disabled:opacity-50 transition-all"
-                >
-                  Create Schedule
-                </button>
-              </div>
-            </form>
-        </div>
-      </AccessibleModal>
+        workflows={workflows}
+        activeEnvironment={activeEnvironment}
+        onCreated={(created) => {
+          setSuccessNotice(`Scheduled "${created.name}" successfully`);
+          setTimeout(() => setSuccessNotice(null), 4000);
+          void loadData();
+        }}
+      />
 
       {/* CREATE WEBHOOK MODAL */}
       <AccessibleModal
@@ -960,6 +757,16 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
             </div>
 
             <form onSubmit={handleCreateWebhookSubmit} className="space-y-4">
+              {webhookModalError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start space-x-2"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
+                  <span>{webhookModalError}</span>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
                   Webhook Name
@@ -975,17 +782,30 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
-                  Target Workflow
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold uppercase text-slate-400">
+                    Target Workflow
+                  </label>
+                  {hasCustomWorkflows && (
+                    <label className="inline-flex items-center space-x-1.5 text-[11px] text-slate-400 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={showWebhookTemplates}
+                        onChange={(e) => setShowWebhookTemplates(e.target.checked)}
+                        className="rounded border-slate-700 bg-slate-950 text-indigo-500 focus:ring-0"
+                      />
+                      <span>Include templates</span>
+                    </label>
+                  )}
+                </div>
                 <select
                   value={hookWorkflow}
                   onChange={(e) => setHookWorkflow(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
                 >
-                  {workflowList.map((wf) => (
-                    <option key={wf.name} value={wf.name}>
-                      {wf.name} — {wf.description}
+                  {visibleWebhookWorkflows.map((wf) => (
+                    <option key={wf.id} value={wf.id}>
+                      {wf.name} ({wf.id}){wf.is_default ? ' — Template' : ''} — {wf.description}
                     </option>
                   ))}
                 </select>
@@ -1012,6 +832,29 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                 <label className="block text-xs font-semibold uppercase text-slate-400 mb-1">
                   Parameter Mapping (JSON Object)
                 </label>
+                {workflows[hookWorkflow]?.inputs && workflows[hookWorkflow].inputs.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mb-1.5">
+                    {workflows[hookWorkflow].inputs.map((inp) => (
+                      <button
+                        key={inp.name}
+                        type="button"
+                        onClick={() => {
+                          try {
+                            const curr = hookParamMap.trim() ? JSON.parse(hookParamMap) : {};
+                            curr[inp.name] = inp.name;
+                            setHookParamMap(JSON.stringify(curr, null, 2));
+                          } catch {
+                            setHookParamMap(JSON.stringify({ [inp.name]: inp.name }, null, 2));
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-mono text-indigo-300 border border-slate-700"
+                        title={`Add "${inp.name}" mapping`}
+                      >
+                        + {inp.name}{inp.required ? '*' : ''}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <textarea
                   rows={2}
                   value={hookParamMap}
@@ -1028,15 +871,17 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsWebhookModalOpen(false)}
+                  disabled={webhookSubmitting}
                   className="px-4 py-2 text-xs font-medium text-slate-400 hover:text-slate-200"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm transition-all"
+                  disabled={webhookSubmitting || !hookWorkflow}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm disabled:opacity-50 transition-all"
                 >
-                  Generate Webhook
+                  {webhookSubmitting ? 'Generating...' : 'Generate Webhook'}
                 </button>
               </div>
             </form>

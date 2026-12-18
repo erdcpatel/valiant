@@ -18,6 +18,7 @@ import {
   ArrowRightLeft,
   FileText,
   Terminal,
+  CalendarClock,
 } from 'lucide-react';
 
 interface RunDetailModalProps {
@@ -25,6 +26,7 @@ interface RunDetailModalProps {
   onClose: () => void;
   onResumeRun?: (runId: string, fromStep?: string) => void;
   onOpenComparator?: (runId: string, env?: string) => void;
+  onScheduleRun?: (run: WorkflowRun) => void;
 }
 
 export const RunDetailModal: React.FC<RunDetailModalProps> = ({
@@ -32,6 +34,7 @@ export const RunDetailModal: React.FC<RunDetailModalProps> = ({
   onClose,
   onResumeRun,
   onOpenComparator,
+  onScheduleRun,
 }) => {
   const [copied, setCopied] = useState(false);
   const [viewMode, setViewMode] = useState<'dag' | 'timeline' | 'artifacts'>('dag');
@@ -132,6 +135,21 @@ export const RunDetailModal: React.FC<RunDetailModalProps> = ({
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Smart Resume</span>
+              </button>
+            )}
+
+            {/* Schedule This Run Button */}
+            {onScheduleRun && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onScheduleRun(run);
+                }}
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 transition-colors"
+                title="Schedule this workflow with this run's inputs"
+              >
+                <CalendarClock className="h-3.5 w-3.5" />
+                <span>Schedule</span>
               </button>
             )}
 
