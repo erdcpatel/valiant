@@ -1,5 +1,5 @@
 """
-Unit and integration tests for BrowserHelper (backend/valiant/tools/browser.py)
+Unit and integration tests for BrowserHelper (src/valiantflow/tools/browser.py)
 and the portal_log_download workflow.
 """
 import asyncio
@@ -14,10 +14,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from backend.valiant.core.context import WorkflowContext
-from backend.valiant.core.models import InputType
-from backend.valiant.core.registry import WorkflowRegistry
-from backend.valiant.tools.browser import BrowserDependencyError, BrowserHelper
+from valiantflow.core.context import WorkflowContext
+from valiantflow.core.models import InputType
+from valiantflow.core.registry import WorkflowRegistry
+from valiantflow.tools.browser import BrowserDependencyError, BrowserHelper
 
 
 def _playwright_chromium_ready() -> bool:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Bundle frontend assets into the backend package for distribution.
-Copies `frontend/dist/` into `backend/valiant/web/` so that `valiant serve`
+Copies `frontend/dist/` into `src/valiantflow/web/` so that `valiant serve`
 works out-of-the-box when installed as a Python package from PyPI (`valiantflow`).
 """
 import os
@@ -15,7 +15,7 @@ def bundle_assets():
     repo_root = Path(__file__).resolve().parent.parent
     frontend_dir = repo_root / "frontend"
     frontend_dist = frontend_dir / "dist"
-    target_web_dir = repo_root / "backend" / "valiant" / "web"
+    target_web_dir = repo_root / "src" / "valiantflow" / "web"
 
     # Build frontend if dist does not exist
     if not (frontend_dist / "index.html").exists():
@@ -31,7 +31,7 @@ def bundle_assets():
         shutil.rmtree(target_web_dir)
     target_web_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy frontend dist to backend/valiant/web
+    # Copy frontend dist to src/valiantflow/web
     print(f"Bundling assets from {frontend_dist} -> {target_web_dir}...")
     for item in frontend_dist.iterdir():
         dest = target_web_dir / item.name

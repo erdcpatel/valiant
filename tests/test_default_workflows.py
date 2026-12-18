@@ -2,8 +2,8 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.valiant.core.registry import WorkflowRegistry
-from backend.valiant.api.app import app
+from valiantflow.core.registry import WorkflowRegistry
+from valiantflow.api.app import app
 
 
 client = TestClient(app)
@@ -15,7 +15,7 @@ def test_registry_marks_default_workflows():
     all_wfs = registry.list_workflows(include_defaults=True)
     assert len(all_wfs) > 0
 
-    # Workflows from backend/workflows/ are marked as is_default = True
+    # Workflows from src/valiantflow/templates/ are marked as is_default = True
     default_wfs = [w for w in all_wfs.values() if w.get("is_default") is True]
     assert len(default_wfs) > 0
 
@@ -55,7 +55,7 @@ def test_custom_project_workflows_in_various_structures(monkeypatch):
     import tempfile
     from pathlib import Path
     from typer.testing import CliRunner
-    from backend.valiant.cli.main import app
+    from valiantflow.cli.main import app
 
     runner = CliRunner()
 
@@ -66,7 +66,7 @@ def test_custom_project_workflows_in_various_structures(monkeypatch):
         wf1 = project_dir / "workflows" / "order_pipeline.py"
         wf1.parent.mkdir(parents=True)
         wf1.write_text("""
-from backend.valiant import Workflow, step
+from valiantflow import Workflow, step
 
 class OrderPipelineWorkflow(Workflow):
     name = "Order Pipeline"
@@ -79,7 +79,7 @@ class OrderPipelineWorkflow(Workflow):
         wf2 = project_dir / "workflows" / "nested" / "deep_sync.py"
         wf2.parent.mkdir(parents=True)
         wf2.write_text("""
-from backend.valiant import Workflow, step
+from valiantflow import Workflow, step
 
 class DeepSyncWorkflow(Workflow):
     name = "Deep Sync"
@@ -92,7 +92,7 @@ class DeepSyncWorkflow(Workflow):
         wf3 = project_dir / "src" / "workflows" / "analytics_flow.py"
         wf3.parent.mkdir(parents=True)
         wf3.write_text("""
-from backend.valiant import Workflow, step
+from valiantflow import Workflow, step
 
 class AnalyticsFlow(Workflow):
     @step("Analyze")
@@ -147,8 +147,8 @@ class AnalyticsFlow(Workflow):
 
 def test_subclass_id_derivation_without_collision():
     """Verify subclasses without explicit workflow_id auto-derive unique IDs instead of colliding on 'workflow'."""
-    from backend.valiant import Workflow, step
-    from backend.valiant.core.registry import _derive_workflow_id
+    from valiantflow import Workflow, step
+    from valiantflow.core.registry import _derive_workflow_id
 
     class OrderFulfillmentWorkflow(Workflow):
         pass

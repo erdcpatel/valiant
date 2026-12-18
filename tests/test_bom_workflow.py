@@ -10,10 +10,10 @@ import asyncio
 from pathlib import Path
 import polars as pl
 
-from backend.workflows.bom_test_automation import BOMAutomationWorkflow
-from backend.valiant.core.runner import WorkflowRunner, signal_step_approval
-from backend.valiant.core.models import WorkflowStatus, StepStatus
-from backend.valiant.core.logging import RunLogManager
+from valiantflow.templates.bom_test_automation import BOMAutomationWorkflow
+from valiantflow.core.runner import WorkflowRunner, signal_step_approval
+from valiantflow.core.models import WorkflowStatus, StepStatus
+from valiantflow.core.logging import RunLogManager
 
 
 @pytest.mark.anyio
@@ -74,7 +74,7 @@ async def test_bom_workflow_lifecycle():
 @pytest.mark.anyio
 async def test_maven_helper_pom_update(tmp_path):
     """Verify MavenHelper updates parent BOM version while preserving XML structure."""
-    from backend.valiant.tools.maven import MavenHelper
+    from valiantflow.tools.maven import MavenHelper
 
     sample_pom = tmp_path / "pom.xml"
     sample_pom.write_text("""<?xml version="1.0" encoding="UTF-8"?>
@@ -106,7 +106,7 @@ async def test_maven_helper_pom_update(tmp_path):
 @pytest.mark.anyio
 async def test_docker_helper_base_image_update(tmp_path):
     """Verify DockerHelper updates base image in Dockerfile."""
-    from backend.valiant.tools.docker import DockerHelper
+    from valiantflow.tools.docker import DockerHelper
 
     sample_dockerfile = tmp_path / "Dockerfile"
     sample_dockerfile.write_text("""FROM openjdk:11-jre-slim AS runtime

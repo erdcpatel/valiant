@@ -14,13 +14,13 @@ This skill defines the rigorous criteria and checklist an AI agent or human revi
 ### ❌ Critical Violations to Block:
 - **Use of Pandas**: Strict zero-tolerance ban on `import pandas` or Pandas DataFrames. All tabular operations must use Polars (`import polars as pl`).
 - **Unbounded In-Memory Tables**: Dumping entire multi-million row datasets directly into SQLite context or WebSocket payloads instead of using the dual-tier preview (max 50 rows) + Parquet artifact writer.
-- **Core Leaks in Workflows**: Workflows in `backend/workflows/` importing directly from `backend.valiant.api`, `backend.valiant.db`, or external HTTP route internals.
-- **Workflow Logic in Framework Core**: Business-logic or domain-specific assumptions hardcoded into `backend/valiant/core/`.
+- **Core Leaks in Workflows**: Workflows in `src/valiantflow/templates/` importing directly from `valiantflow.api`, `valiantflow.persistence`, or external HTTP route internals.
+- **Workflow Logic in Framework Core**: Business-logic or domain-specific assumptions hardcoded into `src/valiantflow/core/`.
 - **Direct Database Access from Workflows**: Workflows writing directly to SQLAlchemy models or raw SQL queries rather than passing outputs through `WorkflowContext` (`self.success(data=...)`).
-- **Cross-Environment Database Bleed**: Any persistence or query logic in `backend/valiant/db/` that bypasses the `env` parameter or writes to a single shared `valiant.db` instead of `valiant_{env}.db`.
+- **Cross-Environment Database Bleed**: Any persistence or query logic in `src/valiantflow/persistence/` that bypasses the `env` parameter or writes to a single shared `valiant.db` instead of `valiant_{env}.db`.
 - **External CDN or PDF Binaries in Reports**: Introducing external CDN scripts/fonts or third-party PDF binaries (wkhtmltopdf/weasyprint) into execution reports. HTML reports must remain 100% self-contained with browser-native `@media print` styling.
 - **Direct Pushes to Main**: Bypassing PR review with direct pushes to `main`. All go-forward code changes must be submitted via feature branch Pull Request (`gh pr create`).
-- **Stale Agent Skills or Missing Client Docs**: Shipping new features, CLI commands, `InputField` capabilities, or env vars without updating `.agents/skills/*`, `backend/valiant/skills/*` (kept in sync), `_COPILOT_INSTRUCTIONS_MD` in `backend/valiant/cli/main.py`, `AGENTS.md`, and `README.md`.
+- **Stale Agent Skills or Missing Client Docs**: Shipping new features, CLI commands, `InputField` capabilities, or env vars without updating `.agents/skills/*`, `src/valiantflow/skills/*` (kept in sync), `_COPILOT_INSTRUCTIONS_MD` in `src/valiantflow/cli/main.py`, `AGENTS.md`, and `README.md`.
 
 ---
 
@@ -69,7 +69,7 @@ This skill defines the rigorous criteria and checklist an AI agent or human revi
 - [ ] **Responsive Process Group Termination**: Are child subprocesses started in separate process groups and killed cleanly via `taskkill /F /T` on Windows or `os.killpg` on POSIX?
 - [ ] **Non-Blocking Polling**: Does polling use async `context.poll_until` with reasonable interval and timeout, rather than thread-blocking `time.sleep`?
 - [ ] **Untruncated Run Logging**: Are all stdout/stderr streams written cleanly to `.valiant/logs/{env}/{run_id}.log` via `RunLogManager`?
-- [ ] **Self-Contained Multi-Tab HTML Reports**: Does the standalone report generator in `backend/valiant/core/report.py` produce a 100% self-contained document with 5 tabs, dark/light mode toggle, client-side tabular search/sort, governance verification seal, raw logs, secret masking, and `@media print` expansion?
+- [ ] **Self-Contained Multi-Tab HTML Reports**: Does the standalone report generator in `src/valiantflow/reporting/report.py` produce a 100% self-contained document with 5 tabs, dark/light mode toggle, client-side tabular search/sort, governance verification seal, raw logs, secret masking, and `@media print` expansion?
 
 ---
 
@@ -81,7 +81,7 @@ Prior to submitting or pushing any feature, the following validation gates MUST 
 3. **Visual UI/UX Inspection**: Capture visual browser snapshots of all modified or introduced UI pages/drawers/modals to verify styling, alignment, and interactive behavior.
 4. **Dependency Review**: Confirm zero unwanted dependencies introduced (strictly Polars, zero Pandas).
 5. **Cross-Platform Compatibility**: Validate that file paths use `pathlib.Path` or `Path.as_posix()` and UTF-8 encoding is explicitly specified.
-6. **Agent Skills, Copilot KB & Docs Sync (Mandatory)**: Confirm `.agents/skills/*`, `backend/valiant/skills/*`, `_COPILOT_INSTRUCTIONS_MD` (`backend/valiant/cli/main.py`), `AGENTS.md`, `CLAUDE.md`, and `README.md` are all updated for every new feature or behavioral fix.
+6. **Agent Skills, Copilot KB & Docs Sync (Mandatory)**: Confirm `.agents/skills/*`, `src/valiantflow/skills/*`, `_COPILOT_INSTRUCTIONS_MD` (`src/valiantflow/cli/main.py`), `AGENTS.md`, `CLAUDE.md`, and `README.md` are all updated for every new feature or behavioral fix.
 
 ---
 

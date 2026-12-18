@@ -7,9 +7,9 @@ from typing import List
 
 from fastapi.testclient import TestClient
 
-from backend.valiant import ConfigStore, InputField, InputType, Workflow, step
-from backend.valiant.api.app import app
-from backend.valiant.core.registry import registry
+from valiantflow import ConfigStore, InputField, InputType, Workflow, step
+from valiantflow.api.app import app
+from valiantflow.core.registry import registry
 
 
 def test_config_store_crud_and_cascading_options(tmp_path, monkeypatch):

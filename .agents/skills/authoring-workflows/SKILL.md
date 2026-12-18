@@ -11,13 +11,12 @@ This skill is the definitive reference for creating, modifying, and testing work
 
 ## 1. Anatomy of a Valiant Workflow
 
-Every Valiant workflow is a Python class inheriting from `valiant.Workflow` and decorated with `@workflow`:
+Every Valiant workflow is a Python class inheriting from `valiantflow.Workflow` and decorated with `@workflow`:
 
 ```python
 """
 Order Fulfillment Workflow
-# When pip installed: from valiantflow import Workflow, step, workflow, InputField, InputType
-# Or: from valiant import ... / from backend.valiant import ...
+"""
 from valiantflow import Workflow, step, workflow, InputField, InputType
 import polars as pl
 
@@ -124,7 +123,7 @@ Valiant provides two ultra-compact authoring paradigms that reduce boilerplate b
 ### 2.1 Functional Micro-Workflows (Minimal Code)
 Best for scripts, DevOps pipelines, and lightweight automations where defining a class is unnecessary ceremony:
 ```python
-from backend.valiant import workflow
+from valiantflow import workflow
 import polars as pl
 
 wf = workflow("telemetry_pipeline", description="Process and verify system telemetry")
@@ -155,7 +154,7 @@ def report(count: int = 50):
 Best for structured, reusable pipelines. Eliminate `def inputs(self)` completely by declaring type-annotated class attributes:
 ```python
 from typing import Literal
-from backend.valiant import Workflow, step, workflow
+from valiantflow import Workflow, step, workflow
 
 @workflow(name="customer_onboarding", description="Onboard new customer and setup workspace")
 class CustomerOnboardingWorkflow(Workflow):
@@ -284,7 +283,7 @@ The registry automatically searches for workflow `.py` files in:
 1. `workflows/` (root workspace directory — standard convention)
 2. `$VALIANT_WORKFLOWS_DIR` (environment variable override if using custom paths)
 3. Specific directories or files passed explicitly via `--dir` (e.g. `valiant list --dir ./my_file.py`)
-4. `backend/workflows/` (internal platform templates)
+4. `src/valiantflow/templates/` (internal platform templates)
 
 ### Scaffolding and Initializing Workflows:
 ```bash
@@ -376,7 +375,7 @@ Every workflow run generates an isolated raw log on disk:
 ### Built-in DevOps Helpers
 Valiant includes battle-tested helper classes:
 ```python
-from backend.valiant import GitHelper, MavenHelper, DockerHelper
+from valiantflow import GitHelper, MavenHelper, DockerHelper
 
 # Git operations
 git = GitHelper(repo_dir)
@@ -407,7 +406,7 @@ Automate web portals without APIs using deterministic Playwright async flows and
 ```python
 import asyncio
 from pathlib import Path
-from backend.valiant import BrowserHelper, CredentialHelper, Workflow, step, workflow
+from valiantflow import BrowserHelper, CredentialHelper, Workflow, step, workflow
 
 @workflow(name="portal_export", description="Unattended portal login, filter, download, and parallel audit")
 class PortalExportWorkflow(Workflow):
@@ -481,7 +480,7 @@ When automating a new web portal (such as ELK/Kibana, Jenkins, Splunk, or an int
    Perform the exact steps in the Chromium window (e.g., type a search filter, click Export/CSV). Copy the generated Python snippet from the Playwright Inspector window. **Security note:** Before sharing or pasting a recorded snippet into an AI agent, redact any typed passwords or tokens (replace them with placeholders) so secrets never leave your machine.
 3. **Use the `authoring-workflows` Skill with an AI Agent (or Convert Manually)**:
    You can paste your sanitized `playwright codegen` snippet directly to an AI coding agent and ask:
-   > *"Using the `authoring-workflows` skill, convert this `playwright codegen` script into a Valiant workflow in `backend/workflows/` with parameterized inputs, `CredentialHelper` (if login is needed), `BrowserHelper.wait_and_download`, and Polars CSV preview."*
+   > *"Using the `authoring-workflows` skill, convert this `playwright codegen` script into a Valiant workflow in `src/valiantflow/templates/` with parameterized inputs, `CredentialHelper` (if login is needed), `BrowserHelper.wait_and_download`, and Polars CSV preview."*
 4. **Conversion Checklist (Sync Codegen → Async Valiant Workflow)**:
    - Replace `sync_playwright` browser setup with `async with BrowserHelper.session(headless=headless) as browser:` and `await BrowserHelper.new_context(browser, record_trace=True)`.
    - Keep the recorded `page.get_by_role(...)` / `page.locator(...)` calls and prefix them with `await`.
@@ -499,8 +498,8 @@ When automating a new web portal (such as ELK/Kibana, Jenkins, Splunk, or an int
      playwright show-trace .valiant/artifacts/dev/<run_id>/<trace>.zip
      ```
 6. **Reference Templates**:
-   - `backend/workflows/datatables_filtered_export.py` (public filter + CSV download + Polars preview)
-   - `backend/workflows/portal_log_download.py` (4 auth modes, session reuse, parallel multi-site audit)
+   - `src/valiantflow/templates/datatables_filtered_export.py` (public filter + CSV download + Polars preview)
+   - `src/valiantflow/templates/portal_log_download.py` (4 auth modes, session reuse, parallel multi-site audit)
 
 ### Dynamic, Cascading & Shared Config Inputs
 
@@ -534,7 +533,7 @@ class DeployWorkflow(Workflow):
 
 ## 7. Built-in Templates & Client Catalog Isolation
 
-When ValiantFlow is installed or cloned, default workflows in `backend/workflows/` serve as out-of-the-box working references:
+When ValiantFlow is installed or cloned, default workflows in `src/valiantflow/templates/` serve as out-of-the-box working references:
 - **`compact_micro_workflow.py`**: Reference for ultra-minimal functional micro-workflows (`wf = workflow(...)`), direct parameter injection, auto step sequencing, and Polars DataFrame auto-wrapping.
 - **`bom_test_automation.py`**: Reference for multi-repo Git/Maven/Docker upgrade automation, desktop `context.exec`, deployment polling, dual approvals, and `mock_mode` testing.
 - **`sql_query_analytics.py`**: Reference for Polars DataFrame integration, SQL querying, and Parquet caching.
@@ -544,8 +543,8 @@ When ValiantFlow is installed or cloned, default workflows in `backend/workflows
 - **`demo.py`**: Reference for inputs, conditional branches, and metrics.
 
 ### Client View & AI Learning Separation:
-- **Permanent AI Learning Resource**: Default workflows remain in `backend/workflows/` so AI agents can inspect, learn, and author domain-specific workflows following validated platform patterns.
-- **Automatic Tagging**: Discovered workflows from `backend/workflows/` (or declaring `is_default = True`) receive `"is_default": True` in their schema.
+- **Permanent AI Learning Resource**: Default workflows remain in `src/valiantflow/templates/` so AI agents can inspect, learn, and author domain-specific workflows following validated platform patterns.
+- **Automatic Tagging**: Discovered workflows from `src/valiantflow/templates/` (or declaring `is_default = True`) receive `"is_default": True` in their schema.
 - **Client UI Toggle**: Clients can toggle "Hide Built-in Templates" in the Web UI catalog with 1 click (persisted in `localStorage`), keeping the interface focused on custom enterprise workflows.
 - **API & Environment Filtering**: `GET /api/workflows?include_defaults=false` or setting `VALIANT_HIDE_DEFAULTS=1` excludes default templates from API responses.
 

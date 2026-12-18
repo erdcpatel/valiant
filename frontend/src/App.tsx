@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Navbar } from './components/Navbar';
-import { WorkflowsPage } from './pages/WorkflowsPage';
-import { LiveRunPage } from './pages/LiveRunPage';
-import { AutomationPage } from './pages/AutomationPage';
-import { RunHistoryTable } from './components/RunHistoryTable';
-import { RunDetailModal } from './components/RunDetailModal';
-import { RunComparatorModal } from './components/RunComparatorModal';
-import { AuthModal } from './components/AuthModal';
-import { CredentialsModal } from './components/CredentialsModal';
-import { ConfigModal } from './components/ConfigModal';
+import { Navbar } from './shared/components/Navbar';
+import { WorkflowsPage } from './features/workflows/WorkflowsPage';
+import { LiveRunPage } from './features/runs/LiveRunPage';
+import { AutomationPage } from './features/automation/AutomationPage';
+import { RunHistoryTable } from './features/runs/RunHistoryTable';
+import { RunDetailModal } from './features/runs/RunDetailModal';
+import { RunComparatorModal } from './features/runs/RunComparatorModal';
+import { AuthModal } from './features/settings/AuthModal';
+import { CredentialsModal } from './features/settings/CredentialsModal';
+import { ConfigModal } from './features/settings/ConfigModal';
 import {
   getWorkflows,
   getRuns,
@@ -22,7 +22,7 @@ import {
   setActiveApiEnvironment,
   getActiveApiEnvironment,
 } from './api';
-import { ErrorBoundary } from './components/ErrorBoundary';
+import { ErrorBoundary } from './shared/components/ErrorBoundary';
 import { WorkflowSchema, WorkflowRun, UserProfile, EnvironmentInfo } from './types';
 import { RotateCw, AlertTriangle, PlayCircle } from 'lucide-react';
 

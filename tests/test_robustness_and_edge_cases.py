@@ -11,17 +11,17 @@ from decimal import Decimal
 from datetime import datetime, date
 from pathlib import Path
 
-from backend.valiant.core.context import WorkflowContext
-from backend.valiant.core.workflow import Workflow, step, workflow
-from backend.valiant.core.runner import WorkflowRunner
-from backend.valiant.core.registry import WorkflowRegistry
-from backend.valiant.core.tabular import (
+from valiantflow.core.context import WorkflowContext
+from valiantflow.core.workflow import Workflow, step, workflow
+from valiantflow.core.runner import WorkflowRunner
+from valiantflow.core.registry import WorkflowRegistry
+from valiantflow.reporting.tabular import (
     to_tabular_payload,
     save_tabular_artifact,
     query_tabular_artifact,
     is_polars_dataframe
 )
-from backend.valiant.core.report import generate_run_html_report
+from valiantflow.reporting.report import generate_run_html_report
 
 
 def test_secret_masking_with_falsy_values():
@@ -198,8 +198,8 @@ def test_html_report_handles_edge_cases():
 def test_api_health_returns_dynamic_version():
     """Verify /api/health returns the actual package __version__, not hardcoded 3.0.0."""
     from fastapi.testclient import TestClient
-    from backend.valiant.api.app import app
-    from backend.valiant import __version__
+    from valiantflow.api.app import app
+    from valiantflow import __version__
 
     client = TestClient(app)
     resp = client.get("/api/health")
@@ -211,7 +211,7 @@ def test_api_health_returns_dynamic_version():
 
 def test_comparator_handles_none_runs_gracefully():
     """Verify compare_runs_data handles None or empty runs without raising AttributeError."""
-    from backend.valiant.core.comparator import compare_runs_data
+    from valiantflow.reporting.comparator import compare_runs_data
 
     res_none = compare_runs_data(None, None)
     assert "error" in res_none["summary"]
@@ -223,7 +223,7 @@ def test_comparator_handles_none_runs_gracefully():
 def test_sqlite_wal_mode_and_concurrency_settings():
     """Verify SQLite database engine initializes with WAL mode and connect timeout."""
     from sqlalchemy import text
-    from backend.valiant.db.database import get_engine
+    from valiantflow.persistence.database import get_engine
 
     eng = get_engine("dev")
     with eng.connect() as conn:
@@ -234,8 +234,8 @@ def test_sqlite_wal_mode_and_concurrency_settings():
 def test_path_traversal_sanitization_for_logs_and_tabular():
     """Verify log and tabular artifact paths neutralize directory traversal segments."""
     from pathlib import Path
-    from backend.valiant.core.logging import RunLogManager, LOGS_BASE_DIR
-    from backend.valiant.core.tabular import get_tabular_artifact_path, ARTIFACT_BASE_DIR
+    from valiantflow.core.logging import RunLogManager, LOGS_BASE_DIR
+    from valiantflow.reporting.tabular import get_tabular_artifact_path, ARTIFACT_BASE_DIR
 
     log_path = RunLogManager.get_path("../../etc/passwd", env="../prod")
     assert log_path.resolve().is_relative_to(Path(LOGS_BASE_DIR).resolve())
@@ -247,7 +247,7 @@ def test_path_traversal_sanitization_for_logs_and_tabular():
 def test_prod_guardrail_enforces_auth_and_confirmation():
     """Verify triggering a prod run requires authentication and explicit confirm_prod."""
     from fastapi.testclient import TestClient
-    from backend.valiant.api.app import app
+    from valiantflow.api.app import app
 
     client = TestClient(app)
     # Unauthenticated prod trigger must be rejected

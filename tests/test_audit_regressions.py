@@ -6,18 +6,18 @@ import pytest
 from datetime import datetime, timezone, timedelta
 from fastapi.testclient import TestClient
 
-from backend.valiant.api.app import app
-from backend.valiant.core.workflow import Workflow, step, workflow
-from backend.valiant.core.runner import WorkflowRunner, _ACTIVE_RUNNERS, _APPROVAL_EVENTS, _APPROVAL_DECISIONS
-from backend.valiant.db import database as db_mod
-from backend.valiant.db.database import (
+from valiantflow.api.app import app
+from valiantflow.core.workflow import Workflow, step, workflow
+from valiantflow.core.runner import WorkflowRunner, _ACTIVE_RUNNERS, _APPROVAL_EVENTS, _APPROVAL_DECISIONS
+from valiantflow.persistence import database as db_mod
+from valiantflow.persistence.database import (
     save_initial_run_record,
     get_run_by_id,
     prune_run_history,
     get_session,
     init_db,
 )
-from backend.valiant.db.models import WorkflowRunRecord
+from valiantflow.persistence.models import WorkflowRunRecord
 
 
 @pytest.fixture(autouse=True)

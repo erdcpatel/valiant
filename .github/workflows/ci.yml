@@ -102,5 +102,5 @@ jobs:
         run: |
           python -m venv /tmp/wheel_smoke
           /tmp/wheel_smoke/bin/pip install dist/*.whl
-          /tmp/wheel_smoke/bin/python -c "import valiant, playwright, keyring; print('Imports OK:', valiant.__version__)"
+          /tmp/wheel_smoke/bin/python -c "import valiantflow, playwright, keyring; print('Imports OK:', valiantflow.__version__)"
           /tmp/wheel_smoke/bin/valiant --help > /dev/null

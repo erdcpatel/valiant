@@ -28,37 +28,42 @@ Strict boundaries exist between platform core, workflow definitions, API present
 
 ```
 valiant/
-├── backend/
-│   ├── valiant/                  # Platform Core (FRAMEWORK ENGINE ONLY)
-│   │   ├── core/                 # Runner, DAG engine, Context, Registry, Environment
-│   │   ├── db/                   # Multi-environment database engines & models
-│   │   ├── api/                  # FastAPI routers, WebSocket handlers, static mounts
-│   │   └── cli/                  # CLI command entry points (`valiant ...`)
-│   └── workflows/                # Workflows Catalog (Client / Domain logic only)
+├── src/
+│   └── valiantflow/              # Platform Package (src-layout, PEP 562 lazy exports)
+│       ├── core/                 # Workflow, Runner, Context, Registry, ConfigStore, Logging
+│       ├── scheduling/           # AsyncScheduler, cron_utils
+│       ├── persistence/          # RunRepository Protocol, SQLite multi-env DB & models
+│       ├── reporting/            # HTML report, Polars tabular, Comparator
+│       ├── api/                  # FastAPI app, mount_valiant, REST & WebSocket routers
+│       ├── cli/                  # CLI entry points (`valiant` / `valiantflow`)
+│       ├── tools/                # BrowserHelper, CredentialHelper, Git/Maven/Docker
+│       ├── templates/            # Built-in reference workflow templates
+│       ├── skills/               # Bundled AI Agent Skills (`SKILL.md`)
+│       └── web/                  # Bundled production React SPA assets
 ├── frontend/                     # React Single-Page Application (Vite + Tailwind)
-│   ├── src/components/           # Reusable UI components (DAG, Modals, History Table)
-│   ├── src/pages/                # Top-level view containers (Workflows, LiveRun)
-│   └── src/api.ts                # Strict HTTP/WebSocket client layer
-└── .agents/                      # Agent skills and capabilities
+│   └── src/
+│       ├── features/             # Domain-grouped views & components (workflows, runs, automation, settings)
+│       └── shared/               # Reusable UI primitives & API client
+└── .agents/                      # Repo agent skills and capabilities
 ```
 
 ### Boundary Rules:
 1. **Workflows vs. Core Platform Isolation**:
-   - Domain workflows MUST reside exclusively in `backend/workflows/` (or user-defined external folders).
+   - Domain workflows MUST reside exclusively in `src/valiantflow/templates/` (or user-defined external folders).
    - Workflows inherit from `valiant.Workflow` and use `@step` decorators.
-   - Workflows MUST NOT import from `backend.valiant.api` or `backend.valiant.db` directly. All workflow data flow must pass through the `WorkflowContext` (`context`) and return `self.success()`, `self.failure()`, or `self.skip()`.
+   - Workflows MUST NOT import from `valiantflow.api` or `valiantflow.persistence` directly. All workflow data flow must pass through the `WorkflowContext` (`context`) and return `self.success()`, `self.failure()`, or `self.skip()`.
 2. **Environment Database Partitioning**:
    - Never cross-pollinate database files. Each environment (`dev`, `uat`, `prod`) reads and writes only to its dedicated SQLite file (`valiant_{env}.db`).
-   - All DB operations must accept an explicit `env` parameter and resolve through dynamic connection managers in `backend/valiant/db/database.py`.
+   - All DB operations must accept an explicit `env` parameter and resolve through dynamic connection managers in `src/valiantflow/persistence/database.py`.
 3. **Execution Context Lineage & Scoped Diffing**:
    - Parallel and sequential steps track mutations via `ScopedStepContext`.
    - Never expose raw secrets in step lineage or diff snapshots (`mask_secrets=True`).
    - Lineage must maintain bidirectional mapping (upstream producers to downstream consumers).
 4. **Side-by-Side Run Comparator & Regression Engine**:
-   - Compare runs across environments (`dev` vs `uat` vs `prod`) through `compare_runs_data` (`backend/valiant/core/comparator.py`).
+   - Compare runs across environments (`dev` vs `uat` vs `prod`) through `compare_runs_data` (`src/valiantflow/reporting/comparator.py`).
    - Comparator must classify outcome drifts (`regression`, `improved`, `same`), step status drifts, latency drift (`time_delta`, `time_ratio`), and inputs/context differences cleanly without cognitive clutter.
 5. **API & Route Boundary**:
-   - HTTP route handlers in `backend/valiant/api/routers/` must only handle request validation, environment header resolution (`X-Valiant-Env`), and runner delegation. No workflow business logic belongs in route handlers.
+   - HTTP route handlers in `src/valiantflow/api/routers/` must only handle request validation, environment header resolution (`X-Valiant-Env`), and runner delegation. No workflow business logic belongs in route handlers.
 6. **Frontend Boundary**:
    - All backend communication in the frontend MUST go through `frontend/src/api.ts`.
    - The active environment header (`X-Valiant-Env`) must be propagated to all API calls.
@@ -79,7 +84,7 @@ valiant/
    - Dedicated lazy scan query API (`GET /api/runs/{run_id}/steps/{step_name}/tabular/data`) powers instantaneous (<5ms) in-drawer filtering, column sorting, text search, and pagination directly from memory-mapped Parquet.
    - Dedicated streaming export API (`GET /api/runs/{run_id}/steps/{step_name}/tabular/export`) streams full datasets as `CSV`, `Parquet`, or `JSON` with 1-click downloads.
 10. **Standalone Multi-Tab HTML Execution & Audit Report Generator**:
-    - Generates self-contained, offline-ready HTML reports for any workflow run via `backend/valiant/core/report.py`.
+    - Generates self-contained, offline-ready HTML reports for any workflow run via `src/valiantflow/reporting/report.py`.
     - HTML reports require zero external CDNs, scripts, or fonts. Everything is self-contained with embedded CSS variables, SVGs, and lightweight vanilla JS.
     - Features 5 interactive tabs:
       - 📊 **Executive Overview & Topology**: Run metadata, KPI summary cards, execution duration percentage timeline bar, and masked workflow inputs grid.
@@ -95,22 +100,22 @@ valiant/
     - Responsive cancellation: When a run is cancelled, active child processes are immediately terminated via process tree killing (`taskkill /F /T` on Windows, `os.killpg` on Unix).
     - Dedicated per-run raw execution log files are stored at `.valiant/logs/{env}/{run_id}.log` with zero line drops, accessible via CLI (`valiant logs <run_id> --follow`), REST API (`GET /api/runs/{run_id}/logs/file`), and UI 1-click download split-buttons.
     - Long-running async deployment checks must use `await context.poll_until(check_target, predicate=..., timeout=..., interval=...)` with live progress heartbeats emitted to UI.
-    - Reusable DevOps helpers reside in `backend/valiant/tools/` (`GitHelper`, `MavenHelper`, `DockerHelper`, `BrowserHelper`, `CredentialHelper`).
+    - Reusable DevOps helpers reside in `src/valiantflow/tools/` (`GitHelper`, `MavenHelper`, `DockerHelper`, `BrowserHelper`, `CredentialHelper`).
     - **Browser & Portal Automation**:
-      - Deterministic (non-agentic) Playwright async browser automation lives in `backend/valiant/tools/browser.py` (`BrowserHelper`) and OS-native secret retrieval in `backend/valiant/tools/credentials.py` (`CredentialHelper`, backed by `keyring`).
+      - Deterministic (non-agentic) Playwright async browser automation lives in `src/valiantflow/tools/browser.py` (`BrowserHelper`) and OS-native secret retrieval in `src/valiantflow/tools/credentials.py` (`CredentialHelper`, backed by `keyring`).
       - **Four Auth Modes**: `none` (public site), `form` (manual username/password), `credential_manager` (fully unattended retrieval from Windows Credential Manager / macOS Keychain / Linux Secret Service with zero runtime password inputs), and `sso` (launch Chromium with `channel="msedge"`/`"chrome"` for Windows Integrated Auth NTLM/Kerberos auto-login).
       - **Credential Manager Convention**: Seed entries on Windows via `cmdkey /generic:<target> /user:<u> /pass:<p>` (or cross-platform via the `credential_setup` workflow) and pass the target name via `credential_target` (`InputType.TEXT`). Retrieved passwords must always be marked sensitive (`context.set(key, value, sensitive=True)` / `context.mark_sensitive(key)`) and never logged.
       - **Session Reuse**: Persist authenticated cookies/localStorage via `BrowserHelper.save_auth_state(ctx, ".valiant/auth/{portal}.json")` and pass `storage_state=...` to `BrowserHelper.new_context(...)` on subsequent runs; detect session-expiry redirects to re-authenticate automatically.
       - **Downloads & Failure Observability**: `BrowserHelper.wait_and_download(...)` wraps `page.expect_download()` and saves files into `.valiant/artifacts/{env}/{run_id}/` by default. On errors, `BrowserHelper` captures a full-page screenshot (`.png`) and Playwright trace (`.zip`) into the run artifacts directory before re-raising.
-      - **One-Time Prerequisite**: `pip install playwright keyring && playwright install chromium`. Reference templates: `backend/workflows/portal_log_download.py` and `backend/workflows/credential_setup.py`.
+      - **One-Time Prerequisite**: `pip install playwright keyring && playwright install chromium`. Reference templates: `src/valiantflow/templates/portal_log_download.py` and `src/valiantflow/templates/credential_setup.py`.
 12. **Client-Side Compact & Functional Micro-Workflow Engine**:
     - **Dual Syntax Support**: Workflows may be authored as modern type-annotated classes (Pydantic/Dataclass-style with auto-inferred inputs and auto step ordering) or fluent functional micro-workflows (`wf = workflow(...)`, `@wf.step`, `@wf.approval`).
     - **Direct Parameter Injection**: Step functions declare required parameters directly (`def step(batch_id: str, count: int, ctx=None):`); the runner auto-resolves arguments from workflow inputs and execution context.
     - **Automatic Result Wrapping**: Step functions can directly return Polars DataFrames (auto-captured as dual-tier Parquet artifacts), dictionaries, strings, booleans, or `None` without boilerplate `self.success(...)` calls.
     - **Backward Compatibility**: Fully backward compatible with legacy `Workflow` subclasses and explicit `InputField` definitions.
 13. **Default Template Filtering & Zero-Refactoring PyPI Packaging**:
-    - **PyPI Distribution Identity**: Distributed on PyPI as `valiantflow` (`pip install valiantflow`) with dual CLI entry points (`valiant` and `valiantflow`). Internal Python imports remain `import valiant` or `from backend.valiant import ...` with zero breaking refactoring.
-    - **Built-in Template Isolation**: Workflows discovered from `backend/workflows/` or declaring `is_default=True` are tagged with `"is_default": True`. They remain permanently in the codebase so AI agents can inspect and author new workflows.
+    - **PyPI Distribution Identity**: Distributed on PyPI as `valiantflow` (`pip install valiantflow`) with dual CLI entry points (`valiant` and `valiantflow`). Internal Python imports remain `import valiant` or `from valiantflow import ...` with zero breaking refactoring.
+    - **Built-in Template Isolation**: Workflows discovered from `src/valiantflow/templates/` or declaring `is_default=True` are tagged with `"is_default": True`. They remain permanently in the codebase so AI agents can inspect and author new workflows.
     - **Client Catalog Toggle**: The UI provides a 1-click toggle button (`Hide / Show Built-in Templates`) with client-side persistence in `localStorage`, and the REST API supports `include_defaults=bool` (or `VALIANT_HIDE_DEFAULTS=1` env var) so clients can work with only custom domain workflows.
 
 ---
@@ -123,7 +128,7 @@ Every feature addition or refactoring must strictly satisfy this checklist:
 3. **Cross-Platform & Windows Verification**: Ensure file I/O specifies `encoding="utf-8"`, paths format via `Path.as_posix()`, and shell binaries resolve via `shutil.which`.
 4. **Visual UI/UX Snapshot Review**: Capture actual browser screenshots using Playwright or system Chrome to visually audit layout, spacing, dark-mode color balance, and interactive states.
 5. **Dependency Hygiene**: Verify zero unapproved dependencies are introduced. Tabular data must strictly use **Polars** (zero Pandas).
-6. **Documentation & Agent Skills Sync (Mandatory)**: Every feature or behavioral fix MUST keep `AGENTS.md`, `CLAUDE.md`, `README.md`, `.github/copilot-instructions.md`, `_COPILOT_INSTRUCTIONS_MD` (`backend/valiant/cli/main.py`), `.agents/skills/*`, and `backend/valiant/skills/*` synchronized so `valiant init` and `valiant upgrade` always deliver up-to-date agent knowledge.
+6. **Documentation & Agent Skills Sync (Mandatory)**: Every feature or behavioral fix MUST keep `AGENTS.md`, `CLAUDE.md`, `README.md`, `.github/copilot-instructions.md`, `_COPILOT_INSTRUCTIONS_MD` (`src/valiantflow/cli/main.py`), `.agents/skills/*`, and `src/valiantflow/skills/*` synchronized so `valiant init` and `valiant upgrade` always deliver up-to-date agent knowledge.
 
 ---
 
@@ -199,7 +204,7 @@ Every feature addition or refactoring must strictly satisfy this checklist:
 2. **NEVER perform unpartitioned or hardcoded DB operations**: Always use the environment-scoped session manager (`valiant_{env}.db`).
 3. **NEVER execute raw unparameterized SQL queries**: Use SQLAlchemy Core/ORM queries or parameterized statements.
 4. **NEVER log or persist raw credentials or secrets**: Always utilize the built-in secret masking helpers (`WorkflowContext.to_dict(mask_secrets=True)`).
-5. **NEVER embed workflow-specific business logic into `backend/valiant/core/`**: Keep the core generic and extensible.
+5. **NEVER embed workflow-specific business logic into `src/valiantflow/core/`**: Keep the core generic and extensible.
 6. **NEVER bypass production guardrails**: Any trigger targeting the `prod` environment must enforce explicit operator authorization.
 7. **NEVER commit temporary database files (`valiant_*.db`), logs, or node_modules** to git.
 8. **NEVER use Pandas**: Use **Polars** exclusively for all tabular transformations, SQL result processing, and analytics workflows.

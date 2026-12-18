@@ -3,13 +3,13 @@ Unit and integration tests for P5: Scheduled Cron & Inbound Webhooks.
 """
 import pytest
 from fastapi.testclient import TestClient
-from backend.valiant.api.app import app
-from backend.valiant.core.cron_utils import (
+from valiantflow.api.app import app
+from valiantflow.scheduling.cron_utils import (
     validate_cron_expression,
     compute_next_run_iso,
     get_human_description,
 )
-from backend.valiant.db.database import (
+from valiantflow.persistence.database import (
     create_schedule,
     get_schedule,
     delete_schedule,

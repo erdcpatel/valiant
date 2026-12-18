@@ -7,9 +7,9 @@ import zipfile
 
 from fastapi.testclient import TestClient
 
-from backend.valiant import InputField, InputType
-from backend.valiant.api.app import app
-from backend.valiant.core.registry import registry
+from valiantflow import InputField, InputType
+from valiantflow.api.app import app
+from valiantflow.core.registry import registry
 
 
 def test_run_artifacts_list_file_zip_and_traversal_guard(tmp_path, monkeypatch):

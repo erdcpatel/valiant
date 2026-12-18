@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi.testclient import TestClient
 
 import asyncio
-from backend.valiant.core.tabular import (
+from valiantflow.reporting.tabular import (
     is_polars_dataframe,
     to_tabular_payload,
     save_tabular_artifact,
@@ -14,11 +14,11 @@ from backend.valiant.core.tabular import (
     export_tabular_artifact,
     get_tabular_artifact_path,
 )
-from backend.valiant.core.runner import WorkflowRunner
-from backend.valiant.core.registry import registry
-from backend.workflows.sql_query_analytics import SqlQueryAnalyticsWorkflow
-from backend.valiant.api.app import app
-from backend.valiant.db.database import init_db
+from valiantflow.core.runner import WorkflowRunner
+from valiantflow.core.registry import registry
+from valiantflow.templates.sql_query_analytics import SqlQueryAnalyticsWorkflow
+from valiantflow.api.app import app
+from valiantflow.persistence.database import init_db
 
 
 @pytest.fixture(autouse=True)

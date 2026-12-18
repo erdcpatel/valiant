@@ -7,8 +7,8 @@ import tempfile
 import pytest
 from pathlib import Path
 from typer.testing import CliRunner
-from backend.valiant.cli.main import app
-from backend.valiant.core.registry import WorkflowRegistry
+from valiantflow.cli.main import app
+from valiantflow.core.registry import WorkflowRegistry
 
 runner = CliRunner()
 
@@ -123,7 +123,7 @@ def step_1():
 def test_context_exec_empty_command_graceful():
     """Verify context.exec('') returns failed CommandResult rather than crashing."""
     import asyncio
-    from backend.valiant.core.context import WorkflowContext
+    from valiantflow.core.context import WorkflowContext
 
     async def _run():
         ctx = WorkflowContext()
@@ -141,7 +141,7 @@ def test_tabular_data_json_safety_with_nan_decimal_bytes():
     from decimal import Decimal
     from datetime import date
     import json
-    from backend.valiant.core.tabular import to_tabular_payload
+    from valiantflow.reporting.tabular import to_tabular_payload
 
     df = pl.DataFrame({
         "name": ["Alice", "Bob"],
@@ -165,7 +165,7 @@ def test_tabular_pagination_clamp_zero_division():
     """Verify query_tabular_artifact handles page_size=0 without ZeroDivisionError."""
     import polars as pl
     import tempfile
-    from backend.valiant.core.tabular import save_tabular_artifact, query_tabular_artifact
+    from valiantflow.reporting.tabular import save_tabular_artifact, query_tabular_artifact
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         os.environ["VALIANT_ARTIFACT_DIR"] = tmp_dir
@@ -216,7 +216,7 @@ def test_cli_root_no_args_shows_helpful_overview():
 
 def test_cli_version_flag():
     """Verify 'valiant --version' prints version and exits cleanly."""
-    from backend.valiant import __version__
+    from valiantflow import __version__
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
     assert "ValiantFlow" in result.output
@@ -225,7 +225,7 @@ def test_cli_version_flag():
 
 def test_port_availability_detection():
     """Verify _is_port_available correctly detects busy and free TCP ports."""
-    from backend.valiant.cli.main import _is_port_available, _find_available_port
+    from valiantflow.cli.main import _is_port_available, _find_available_port
     import socket
 
     # Bind a temporary socket
