@@ -43,7 +43,10 @@ class CredentialHelper:
     @staticmethod
     def _index_path() -> Path:
         configured = os.environ.get("VALIANT_CREDENTIALS_INDEX", "").strip()
-        return Path(configured) if configured else Path(DEFAULT_CREDENTIALS_INDEX)
+        if configured:
+            return Path(configured)
+        from ..core.environments import get_valiant_home
+        return get_valiant_home() / "credentials.json"
 
     @classmethod
     def _load_index(cls) -> Dict[str, Dict[str, str]]:

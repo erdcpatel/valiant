@@ -43,7 +43,7 @@ valiant skills install --global
 
 ## 2. Environments, Auth & Production Guardrails
 
-- **Isolated Databases:** `dev`, `uat`, and `prod` persist separately in `valiant_dev.db`, `valiant_uat.db`, and `valiant_prod.db` (configurable via `VALIANT_DATA_DIR`).
+- **Isolated Databases & Base Home:** `dev`, `uat`, and `prod` persist separately in `.valiant/valiant_dev.db`, `.valiant/valiant_uat.db`, and `.valiant/valiant_prod.db` (base runtime directory configurable via `VALIANT_HOME`, or DB-only via `VALIANT_DATA_DIR`).
 - **API Environment Header:** Pass `X-Valiant-Env: dev|uat|prod` on REST calls.
 - **Production Guardrails:**
   - When `VALIANT_AUTH_ENABLED=true` (default), `prod` triggers, resumes, approvals, cancellations, deletions, schedules, and webhooks require an authenticated `operator` or `admin` session (`/api/auth/login` or `Authorization: Bearer <token>`).

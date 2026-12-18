@@ -12,6 +12,8 @@ from decimal import Decimal
 from datetime import datetime, date
 from pathlib import Path
 
+from ..core.environments import get_valiant_home
+
 # Base artifact storage directory
 ARTIFACT_BASE_DIR = os.environ.get("VALIANT_ARTIFACT_DIR", ".valiant/artifacts")
 
@@ -22,7 +24,13 @@ def _sanitize_path_segment(value: str, fallback: str = "unknown") -> str:
 
 
 def _get_artifact_path(env: str, run_id: str, step_name: str) -> Path:
-    base_dir = Path(ARTIFACT_BASE_DIR).resolve()
+    configured_dir = os.environ.get("VALIANT_ARTIFACT_DIR", "").strip()
+    if configured_dir:
+        base_dir = Path(configured_dir).resolve()
+    elif os.environ.get("VALIANT_HOME", "").strip():
+        base_dir = (get_valiant_home() / "artifacts").resolve()
+    else:
+        base_dir = Path(ARTIFACT_BASE_DIR).resolve()
     env_clean = _sanitize_path_segment((env or "dev").lower(), fallback="dev")
     run_clean = _sanitize_path_segment(run_id, fallback="unknown_run")
     sanitized_step = _sanitize_path_segment(step_name, fallback="step")

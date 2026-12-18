@@ -57,7 +57,14 @@ class BrowserHelper:
         context: Optional[Any] = None,
     ) -> Path:
         """Resolve and create the run-scoped artifacts directory ``.valiant/artifacts/{env}/{run_id}/``."""
-        base = Path(os.environ.get("VALIANT_ARTIFACT_DIR", ARTIFACT_BASE_DIR))
+        configured_dir = os.environ.get("VALIANT_ARTIFACT_DIR", "").strip()
+        if configured_dir:
+            base = Path(configured_dir)
+        elif os.environ.get("VALIANT_HOME", "").strip():
+            from ..core.environments import get_valiant_home
+            base = get_valiant_home() / "artifacts"
+        else:
+            base = Path(ARTIFACT_BASE_DIR)
         resolved_env = env
         resolved_run_id = run_id
 
