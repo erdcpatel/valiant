@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Table, 
   Download, 
@@ -52,14 +53,18 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
   const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() => new Set());
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Allow Esc to exit fullscreen tabular view
+  // Allow Esc to exit fullscreen tabular view without closing parent StepDetailDrawer
   useEffect(() => {
     if (!isFullscreen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsFullscreen(false);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setIsFullscreen(false);
+      }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [isFullscreen]);
 
   // Debounce search
@@ -243,7 +248,7 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
     <div
       className={
         isFullscreen
-          ? 'fixed inset-4 z-50 flex flex-col space-y-3 bg-slate-950 border border-slate-700 rounded-2xl p-5 shadow-2xl'
+          ? 'fixed inset-4 z-[70] flex flex-col space-y-3 bg-slate-950 border border-slate-700 rounded-2xl p-5 shadow-2xl'
           : 'flex flex-col h-full space-y-3'
       }
     >
@@ -448,7 +453,11 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
             type="button"
             title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Expand table fullscreen'}
             aria-label={isFullscreen ? 'Exit fullscreen' : 'Expand table fullscreen'}
-            onClick={() => setIsFullscreen((prev) => !prev)}
+            onClick={() => {
+              setExportMenuOpen(false);
+              setColumnsMenuOpen(false);
+              setIsFullscreen((prev) => !prev);
+            }}
             className="flex items-center space-x-1 px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-700 text-xs font-medium transition-colors"
           >
             {isFullscreen ? (
@@ -597,15 +606,16 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
     </div>
   );
 
-  if (isFullscreen) {
-    return (
+  if (isFullscreen && typeof document !== 'undefined') {
+    return createPortal(
       <>
         <div
-          className="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-sm"
+          className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-sm"
           onClick={() => setIsFullscreen(false)}
         />
         {viewerContent}
-      </>
+      </>,
+      document.body
     );
   }
 

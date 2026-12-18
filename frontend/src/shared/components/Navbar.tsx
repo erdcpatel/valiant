@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { PlayCircle, History, Layers, Zap, Terminal, User, ShieldCheck, Clock, KeyRound, SlidersHorizontal, MoreHorizontal } from 'lucide-react';
 import { UserProfile, EnvironmentInfo } from '../../types';
 import { EnvironmentSelector } from './EnvironmentSelector';
@@ -29,6 +29,25 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectEnvironment,
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    const onClickOutside = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onClickOutside);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onClickOutside);
+    };
+  }, [moreOpen]);
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-800 bg-slate-950/80 backdrop-blur-md">
       <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
@@ -41,22 +60,22 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-sky-600 via-indigo-600 to-cyan-400 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
             <Zap className="h-5 w-5 text-white fill-white" />
           </div>
-          <div className="flex items-center whitespace-nowrap">
+          <div className="hidden lg:flex items-center whitespace-nowrap">
             <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-sky-400 bg-clip-text text-transparent">
               VALIANTFLOW
             </span>
-            <span className="hidden xl:inline-flex ml-2 px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase bg-sky-500/10 text-sky-400 border border-sky-500/20 rounded-full whitespace-nowrap">
-              v0.0.5 Beta
+            <span className="hidden 2xl:inline-flex ml-2 px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase bg-sky-500/10 text-sky-400 border border-sky-500/20 rounded-full whitespace-nowrap">
+              v0.1.0 Beta
             </span>
           </div>
         </button>
 
         {/* Navigation Tabs */}
-        <nav className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
+        <nav className="flex items-center space-x-1 shrink-0">
           <button
             type="button"
             onClick={() => onSelectTab('workflows')}
-            className={`flex items-center space-x-2 px-3 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+            className={`flex items-center space-x-1.5 px-2 lg:px-3 py-2 rounded-lg text-xs lg:text-sm font-medium transition-all whitespace-nowrap ${
               currentTab === 'workflows'
                 ? 'bg-sky-500/10 text-sky-400 border border-sky-500/30 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
@@ -70,7 +89,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => onSelectTab('live')}
-              className={`relative flex items-center space-x-2 px-3 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+              className={`relative flex items-center space-x-1.5 px-2 lg:px-3 py-2 rounded-lg text-xs lg:text-sm font-medium transition-all whitespace-nowrap ${
                 currentTab === 'live'
                   ? 'bg-sky-500/10 text-sky-400 border border-sky-500/30'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
@@ -88,7 +107,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('history')}
-            className={`flex items-center space-x-2 px-3 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+            className={`flex items-center space-x-1.5 px-2 lg:px-3 py-2 rounded-lg text-xs lg:text-sm font-medium transition-all whitespace-nowrap ${
               currentTab === 'history'
                 ? 'bg-sky-500/10 text-sky-400 border border-sky-500/30 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
@@ -101,7 +120,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('automation')}
-            className={`flex items-center space-x-2 px-3 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+            className={`flex items-center space-x-1.5 px-2 lg:px-3 py-2 rounded-lg text-xs lg:text-sm font-medium transition-all whitespace-nowrap ${
               currentTab === 'automation'
                 ? 'bg-sky-500/10 text-sky-400 border border-sky-500/30 shadow-sm'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
@@ -125,20 +144,20 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={onOpenConfig}
             title="Shared Workflow Config"
-            className="hidden lg:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
+            className="hidden lg:flex items-center space-x-1.5 px-2.5 2xl:px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
-            <span className="hidden xl:inline">Config</span>
+            <span className="hidden 2xl:inline">Config</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenCredentials}
             title="OS Credential Store"
-            className="hidden lg:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
+            className="hidden lg:flex items-center space-x-1.5 px-2.5 2xl:px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
           >
             <KeyRound className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-            <span className="hidden xl:inline">Credentials</span>
+            <span className="hidden 2xl:inline">Credentials</span>
           </button>
 
           <a
@@ -146,14 +165,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             target="_blank"
             rel="noreferrer"
             title="API Docs (Swagger)"
-            className="hidden lg:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-mono font-medium text-slate-400 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
+            className="hidden lg:flex items-center space-x-1.5 px-2.5 2xl:px-3 py-1.5 text-xs font-mono font-medium text-slate-400 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
           >
             <Terminal className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden xl:inline">API Docs</span>
+            <span className="hidden 2xl:inline">API Docs</span>
           </a>
 
           {/* Compact Overflow Menu for < lg viewports */}
-          <div className="relative lg:hidden">
+          <div ref={moreRef} className="relative lg:hidden">
             <button
               type="button"
               onClick={() => setMoreOpen((prev) => !prev)}
@@ -215,7 +234,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             ) : (
               <>
                 <User className="h-3.5 w-3.5 text-slate-400" />
-                <span>Operator Sign In</span>
+                <span><span className="hidden xl:inline">Operator </span>Sign In</span>
               </>
             )}
           </button>

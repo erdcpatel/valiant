@@ -269,7 +269,8 @@ export const RunHistoryTable: React.FC<RunHistoryTableProps> = ({
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => handleToggleSelect(r.id)}
-                        className="rounded bg-slate-800 border-slate-700 text-sky-500 focus:ring-sky-500 focus:ring-offset-slate-900 cursor-pointer h-3.5 w-3.5"
+                        style={{ colorScheme: 'dark' }}
+                        className="rounded bg-slate-800 border-slate-700 accent-sky-500 text-sky-500 focus:ring-sky-500 focus:ring-offset-slate-900 cursor-pointer h-3.5 w-3.5"
                         title="Select run for regression comparison"
                       />
                     </td>
