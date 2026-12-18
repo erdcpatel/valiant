@@ -92,7 +92,7 @@ class WorkflowRunner:
         self.profile = profile
         self.cancelled = False
         self.approved_steps: Dict[str, Dict[str, Any]] = {}
-        self._thread_pool = ThreadPoolExecutor(max_workers=8)
+        self._thread_pool = ThreadPoolExecutor(max_workers=32)
         self._active_processes: Dict[int, Any] = {}
         self._active_tasks: Set[asyncio.Task] = set()
         self._event_loop: Optional[asyncio.AbstractEventLoop] = None

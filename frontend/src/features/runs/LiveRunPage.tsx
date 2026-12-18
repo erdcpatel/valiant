@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { WorkflowRun, StepResult, RunEvent } from '../../types';
 import { StepTimeline } from './StepTimeline';
 import { RunArtifactsPanel } from './RunArtifactsPanel';
+import { mergeRunSnapshot, applyStepStarted, applyStepFinished } from './liveRunState';
 import { WorkflowDAG } from '../../features/workflows/WorkflowDAG';
 import { subscribeToRunEvents, getRun, cancelRun, resumeRun, approveStep, rejectStep, getRunReportUrl, getRunLogUrl } from '../../api';
 import {
@@ -61,13 +62,7 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
       getRun(runId)
         .then((data) => {
           if (isMounted) {
-            setRun((prev) => {
-              if (!prev) return data;
-              return {
-                ...data,
-                steps: data.steps && data.steps.length > 0 ? data.steps : prev.steps,
-              };
-            });
+            setRun((prev) => mergeRunSnapshot(prev, data));
             const initialLogs: string[] = [];
             data.steps?.forEach((s) => {
               if (s.logs) initialLogs.push(...s.logs);
@@ -123,35 +118,11 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
       } else if (event.event_type === 'step_started') {
         setActiveStep(event.step_name || null);
         setLogs((prev) => [...prev, `[${now}] ⏳ Step '${event.step_name}' started`]);
-        setRun((prev) => {
-          if (!prev) {
-            return {
-              id: runId,
-              workflow_name: 'Workflow',
-              status: 'running',
-              success: false,
-              steps: [{ name: event.step_name!, status: 'running', order: 1 } as any],
-              total_steps: 1,
-              executed_steps: 0,
-              successful_steps: 0,
-              failed_steps: 0,
-              skipped_steps: 0,
-              total_time: 0,
-              inputs: {},
-              context: {},
-              started_at: new Date().toISOString(),
-            };
-          }
-          return {
-            ...prev,
-            steps: prev.steps.map((s) =>
-              s.name === event.step_name ? { ...s, status: 'running' } : s
-            ),
-          };
-        });
+        setRun((prev) =>
+          applyStepStarted(prev, runId, event.step_name!, event.data?.order)
+        );
       } else if (event.event_type === 'step_finished') {
         const stepData = event.data as StepResult;
-        setActiveStep(null);
         const icon = stepData.reused ? '⚡' : stepData.success ? '✔' : stepData.skipped ? '⏭' : '✖';
         setLogs((prev) => [
           ...prev,
@@ -159,39 +130,14 @@ export const LiveRunPage: React.FC<LiveRunPageProps> = ({ runId, onBackToWorkflo
         ]);
 
         setRun((prev) => {
-          if (!prev) {
-            return {
-              id: runId,
-              workflow_name: 'Workflow',
-              status: 'running',
-              success: false,
-              steps: [stepData],
-              total_steps: 1,
-              executed_steps: stepData.executed ? 1 : 0,
-              successful_steps: stepData.success ? 1 : 0,
-              failed_steps: stepData.status === 'failed' ? 1 : 0,
-              skipped_steps: stepData.skipped ? 1 : 0,
-              total_time: stepData.time_taken || 0,
-              inputs: {},
-              context: stepData.context_snapshot || {},
-              started_at: new Date().toISOString(),
-            };
-          }
-          const exists = prev.steps.some((s) => s.name === event.step_name);
-          const updatedSteps = exists
-            ? prev.steps.map((s) => (s.name === event.step_name ? { ...s, ...stepData } : s))
-            : [...prev.steps, stepData];
-
-          const successCount = updatedSteps.filter((s) => s.status === 'success').length;
-          const failCount = updatedSteps.filter((s) => s.status === 'failed').length;
-
-          return {
-            ...prev,
-            steps: updatedSteps,
-            successful_steps: successCount,
-            failed_steps: failCount,
-            context: stepData.context_snapshot ? { ...prev.context, ...stepData.context_snapshot } : prev.context,
-          };
+          const { nextRun, nextActiveStep } = applyStepFinished(
+            prev,
+            runId,
+            event.step_name,
+            stepData
+          );
+          setActiveStep(nextActiveStep);
+          return nextRun;
         });
       } else if (event.event_type === 'run_finished') {
         setActiveStep(null);
