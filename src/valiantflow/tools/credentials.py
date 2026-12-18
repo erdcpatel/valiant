@@ -262,10 +262,12 @@ class CredentialHelper:
         cls,
         target: str,
         username: Optional[str] = None,
+        register_if_found: bool = False,
     ) -> Dict[str, Any]:
         """
         Verify whether a credential exists in the OS credential store without returning
-        the password value.
+        the password value. When ``register_if_found=True`` and found, records its
+        non-sensitive metadata in ``.valiant/credentials.json``.
         """
         cleaned_target = (target or "").strip()
         if not cleaned_target:
@@ -276,6 +278,8 @@ class CredentialHelper:
 
         try:
             resolved_user, _ = cls.get_credential(cleaned_target, username=lookup_user)
+            if register_if_found and resolved_user:
+                cls._record_index(cleaned_target, resolved_user)
             return {
                 "target": cleaned_target,
                 "username": resolved_user,

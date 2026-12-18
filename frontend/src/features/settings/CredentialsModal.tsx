@@ -10,6 +10,8 @@ import {
   EyeOff,
   RefreshCw,
   ShieldCheck,
+  Pencil,
+  Search,
 } from 'lucide-react';
 import { CredentialEntry } from '../../types';
 import {
@@ -38,6 +40,9 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [editingTarget, setEditingTarget] = useState<string | null>(null);
+  const [lookupTarget, setLookupTarget] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
 
   const loadCredentials = useCallback(async () => {
     setLoading(true);
@@ -89,10 +94,15 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
         username: username.trim(),
         password,
       });
-      setNotice(`Stored credential '${res.target}' (${res.username}) in OS Credential Store.`);
+      setNotice(
+        editingTarget
+          ? `Updated credential '${res.target}' (${res.username}) in OS Credential Store.`
+          : `Stored credential '${res.target}' (${res.username}) in OS Credential Store.`
+      );
       setTarget('');
       setUsername('');
       setPassword('');
+      setEditingTarget(null);
       await loadCredentials();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to store credential');
@@ -136,6 +146,38 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
       setError(err instanceof Error ? err.message : 'Delete failed');
     } finally {
       setDeletingTarget(null);
+    }
+  };
+
+  const handleStartEdit = (entry: CredentialEntry) => {
+    setEditingTarget(entry.target);
+    setTarget(entry.target);
+    setUsername(entry.username || '');
+    setPassword('');
+    setError(null);
+    setNotice(null);
+  };
+
+  const handleLookupExisting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = lookupTarget.trim();
+    if (!cleaned) return;
+    setLookingUp(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const status = await checkCredential(cleaned);
+      if (status.available) {
+        setNotice(`Found '${cleaned}' (${status.username}) in OS Credential Store and added to list.`);
+        setLookupTarget('');
+        await loadCredentials();
+      } else {
+        setError(`Target '${cleaned}' was not found in OS Credential Store.`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lookup failed');
+    } finally {
+      setLookingUp(false);
     }
   };
 
@@ -191,7 +233,7 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
           >
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Add or Update Credential
+                {editingTarget ? `Update Credential: ${editingTarget}` : 'Add or Update Credential'}
               </h3>
               <span className="text-[11px] text-slate-500">
                 Passwords are never stored in Valiant databases or returned by the API
@@ -261,16 +303,51 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex justify-end space-x-2">
+              {editingTarget && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTarget(null);
+                    setTarget('');
+                    setUsername('');
+                    setPassword('');
+                  }}
+                  className="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+                >
+                  Cancel
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={saving}
                 className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white transition-colors"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>{saving ? 'Saving...' : 'Save to OS Store'}</span>
+                <span>{saving ? 'Saving...' : editingTarget ? 'Update in OS Store' : 'Save to OS Store'}</span>
               </button>
             </div>
+          </form>
+
+          {/* Link Existing OS Credential */}
+          <form onSubmit={handleLookupExisting} className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="h-3.5 w-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                value={lookupTarget}
+                onChange={(e) => setLookupTarget(e.target.value)}
+                placeholder="Link existing OS target (e.g. from cmdkey / Keychain)..."
+                className="w-full pl-9 pr-3 py-2 bg-slate-950/60 border border-slate-800 rounded-lg text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={lookingUp || !lookupTarget.trim()}
+              className="px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 border border-slate-700 transition-colors shrink-0"
+            >
+              {lookingUp ? 'Checking...' : 'Check & Link'}
+            </button>
           </form>
 
           {/* Registered Credentials Table */}
@@ -330,6 +407,14 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
                           )}
                         </td>
                         <td className="py-3 px-4 text-right space-x-2">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEdit(item)}
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-sky-300 transition-colors"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            <span>Update</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleCheck(item)}

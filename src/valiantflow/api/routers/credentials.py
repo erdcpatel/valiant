@@ -60,10 +60,16 @@ async def set_credential(payload: CredentialSetRequest):
 async def check_credential(
     target: str,
     username: Optional[str] = Query(None, description="Optional username override"),
+    register: bool = Query(True, description="Register target metadata if found in OS credential store"),
 ):
     """Verify whether a credential target resolves in the OS credential store."""
     try:
-        result = await asyncio.to_thread(CredentialHelper.check_credential, target, username)
+        result = await asyncio.to_thread(
+            CredentialHelper.check_credential,
+            target,
+            username,
+            register,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"status": "success", "data": result}
