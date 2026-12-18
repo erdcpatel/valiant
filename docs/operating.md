@@ -45,7 +45,7 @@ Customize allowed environments with `VALIANT_ALLOWED_ENVS` (comma-separated, e.g
 
 ValiantFlow runs an in-process `AsyncScheduler` alongside `valiant serve` — no external broker (Celery or Redis) is required.
 
-- **Cron Schedules**: Create, toggle, validate (`POST /api/schedules/validate-cron`), and trigger 5-field UTC cron schedules from the **Automation** view or `/api/schedules`.
+- **Cron Schedules**: Create, toggle, validate (`POST /api/schedules/validate-cron`), and trigger 5-field UTC cron schedules from the **Automation** view or `/api/schedules`. The **Schedule Workflow** modal provides a human-first **Daily / Interval / Weekly / Custom Cron** cadence picker (converting local time to UTC cron), schema-driven `DynamicInputForm` inputs with an **Edit as JSON** toggle, and 1-click scheduling directly from **Run History**, **Run Details**, **Live Run**, or the **Workflow Launch** modal (with masked secrets automatically cleared).
 - **Inbound Webhooks**: Register webhook endpoints with a unique path token, optional parameter mapping, and an optional shared secret (`X-Valiant-Secret`). Inbound calls to `POST /api/webhooks/{token}` verify the secret in constant time, return `202 Accepted` immediately, and dispatch the workflow asynchronously.
 
 ## Credentials
