@@ -140,3 +140,17 @@ def test_lazy_init_exports_do_not_eagerly_import_tools():
         check=False,
     )
     assert res.returncode == 0, res.stderr
+
+
+def test_ci_workflow_matches_src_layout_package():
+    """Ensure CI smoke tests import valiantflow and do not reference removed legacy paths."""
+    ci_file = ROOT / ".github" / "workflows" / "ci.yml"
+    ci_text = ci_file.read_text(encoding="utf-8")
+
+    assert "import valiantflow" in ci_text
+    assert not re.search(r"\bimport\s+valiant\b", ci_text), (
+        "ci.yml still references removed 'import valiant' instead of 'import valiantflow'"
+    )
+    assert "backend/valiant" not in ci_text, (
+        "ci.yml still references removed 'backend/valiant' path instead of 'src/valiantflow'"
+    )
