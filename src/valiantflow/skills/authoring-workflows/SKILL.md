@@ -11,13 +11,12 @@ This skill is the definitive reference for creating, modifying, and testing work
 
 ## 1. Anatomy of a Valiant Workflow
 
-Every Valiant workflow is a Python class inheriting from `valiant.Workflow` and decorated with `@workflow`:
+Every Valiant workflow is a Python class inheriting from `valiantflow.Workflow` and decorated with `@workflow`:
 
 ```python
 """
 Order Fulfillment Workflow
-# When pip installed: from valiantflow import Workflow, step, workflow, InputField, InputType
-# Or: from valiant import ... / from valiantflow import ...
+"""
 from valiantflow import Workflow, step, workflow, InputField, InputType
 import polars as pl
 
