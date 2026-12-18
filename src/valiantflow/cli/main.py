@@ -88,6 +88,7 @@ Because ValiantFlow is installed as a package, use this guide and `.github/skill
   - `operating-valiant/SKILL.md`
   - `debugging-and-auditing/SKILL.md`
   - `devops-and-data-pipelines/SKILL.md`
+  - `code-review/SKILL.md`
 """
 
 

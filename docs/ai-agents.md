@@ -10,6 +10,7 @@ ValiantFlow ships standard `SKILL.md` agent skills inside the `valiantflow` pack
 | `operating-valiant` | Running workflows via CLI and REST API, environments, scheduling, webhooks, credentials, and HTML reports. |
 | `debugging-and-auditing` | Diagnosing failed runs, inspecting step lineage and context diffs, comparing environments, and smart-resuming runs. |
 | `devops-and-data-pipelines` | Subprocess automation (`ctx.exec`), async polling (`ctx.poll_until`), `GitHelper`/`MavenHelper`/`DockerHelper`/`BrowserHelper`, and Polars pipelines. |
+| `code-review` | Repository-specific architectural boundaries, security checks, testing gates, and PR review standards. |
 
 Inspect bundled skills directly from the terminal:
 

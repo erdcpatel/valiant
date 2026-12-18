@@ -123,6 +123,9 @@ Useful flags for `valiant serve`:
 | `--api-only` | Run headless REST/WebSocket API without serving the web UI. |
 | `--reload` | Enable auto-reload during workflow development. |
 
+The workflow catalog also supports Grid/List layouts, pinned workflows, and last-run status. Pinned
+workflows and the selected layout are remembered in browser storage.
+
 ## 5. Testing Client Workflows with Pytest
 
 You can unit-test any custom workflow directly using `WorkflowRunner`:

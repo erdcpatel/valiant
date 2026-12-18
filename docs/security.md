@@ -46,3 +46,16 @@ ctx.set("erp_password", password, sensitive=True)
 
 - **Avoid logging secrets**: Never pass raw tokens or passwords to `ctx.log(...)` or return them in step messages/data.
 - **OS Credential Store**: Prefer `valiant credentials set` + `CredentialHelper` over storing passwords in `.env` files or passing them on the command line. See [Operating ValiantFlow](operating.md#credentials).
+
+## Production Readiness Checklist
+
+Before exposing ValiantFlow outside a trusted development network:
+
+- [ ] Set unique `VALIANT_AUTH_SECRET`, `VALIANT_ADMIN_PASSWORD`, `VALIANT_OPERATOR_PASSWORD`, and `VALIANT_VIEWER_PASSWORD` values.
+- [ ] Enable `VALIANT_AUTH_ENABLED=true` and configure an explicit `VALIANT_ALLOWED_ENVS` allowlist.
+- [ ] Set `VALIANT_API_KEY` for API-only or reverse-proxy deployments.
+- [ ] Restrict `VALIANT_CORS_ORIGINS` to trusted HTTPS origins.
+- [ ] Use `X-Valiant-Confirm-Prod: true` and authenticated operator/admin sessions for production triggers.
+- [ ] Add approval gates to destructive infrastructure, migration, release, or data-mutation steps.
+- [ ] Store passwords with `valiant credentials set` and `CredentialHelper`, never in workflow source or logs.
+- [ ] Keep `dev`, `uat`, and `prod` databases and artifact directories isolated under the configured `VALIANT_HOME`.

@@ -41,6 +41,18 @@ ValiantFlow partitions state into isolated SQLite databases per environment (`de
 
 Customize allowed environments with `VALIANT_ALLOWED_ENVS` (comma-separated, e.g. `dev,staging,prod`). Any environment containing `prod` enables production confirmation guardrails. See [Security](security.md#production-guardrails).
 
+## Workflow Catalog
+
+The dashboard catalog supports:
+
+- **Grid/List layouts**: switch between compact cards and a table-style list.
+- **Pinned workflows**: pin frequently used workflows for faster scanning.
+- **Last-run status**: inspect the most recent run outcome without opening run history.
+- **Default-template filtering**: hide built-in templates to focus on custom project workflows.
+
+Catalog layout, pinned workflow IDs, and template-filter preference are stored in browser
+`localStorage`; they do not affect workflow discovery or server state.
+
 ## Schedules & Webhooks
 
 ValiantFlow runs an in-process `AsyncScheduler` alongside `valiant serve` — no external broker (Celery or Redis) is required.
