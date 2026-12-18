@@ -2,9 +2,9 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.valiant.core.report import generate_run_html_report
-from backend.valiant.api.app import app
-from backend.valiant.db.database import save_initial_run_record, save_run_result, init_db
+from valiantflow.reporting.report import generate_run_html_report
+from valiantflow.api.app import app
+from valiantflow.persistence.database import save_initial_run_record, save_run_result, init_db
 
 
 @pytest.fixture(autouse=True)

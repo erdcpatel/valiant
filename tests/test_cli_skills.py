@@ -3,7 +3,7 @@ Tests for bundled AI Agent Skills discovery, CLI installation, and project init.
 """
 from typer.testing import CliRunner
 
-from backend.valiant.cli.main import app, _get_bundled_skills
+from valiantflow.cli.main import app, _get_bundled_skills
 
 
 runner = CliRunner()
@@ -102,12 +102,12 @@ def test_cli_upgrade_refreshes_skills_and_copilot_kb_without_touching_workflows(
 
 
 def test_repo_and_bundled_authoring_skill_stay_in_sync():
-    """Ensure .agents/skills and backend/valiant/skills authoring-workflows/SKILL.md never drift."""
+    """Ensure .agents/skills and src/valiantflow/skills authoring-workflows/SKILL.md never drift."""
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent
     repo_skill = (root / ".agents" / "skills" / "authoring-workflows" / "SKILL.md").read_text(encoding="utf-8")
-    bundled_skill = (root / "backend" / "valiant" / "skills" / "authoring-workflows" / "SKILL.md").read_text(encoding="utf-8")
+    bundled_skill = (root / "src" / "valiantflow" / "skills" / "authoring-workflows" / "SKILL.md").read_text(encoding="utf-8")
     assert repo_skill == bundled_skill, (
-        ".agents/skills/authoring-workflows/SKILL.md and backend/valiant/skills/authoring-workflows/SKILL.md are out of sync!"
+        ".agents/skills/authoring-workflows/SKILL.md and src/valiantflow/skills/authoring-workflows/SKILL.md are out of sync!"
     )

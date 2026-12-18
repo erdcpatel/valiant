@@ -1,5 +1,5 @@
 """
-Unit tests for CredentialHelper (backend/valiant/tools/credentials.py)
+Unit tests for CredentialHelper (src/valiantflow/tools/credentials.py)
 and the credential_setup utility workflow.
 """
 from types import SimpleNamespace
@@ -7,12 +7,12 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from backend.valiant.core.context import WorkflowContext
-from backend.valiant.core.logging import RunLogManager
-from backend.valiant.core.models import InputType
-from backend.valiant.core.registry import WorkflowRegistry
-from backend.valiant.core.runner import WorkflowRunner
-from backend.valiant.tools.credentials import (
+from valiantflow.core.context import WorkflowContext
+from valiantflow.core.logging import RunLogManager
+from valiantflow.core.models import InputType
+from valiantflow.core.registry import WorkflowRegistry
+from valiantflow.core.runner import WorkflowRunner
+from valiantflow.tools.credentials import (
     CredentialHelper,
     CredentialNotFoundError,
     CredentialStoreUnavailableError,
@@ -142,8 +142,8 @@ def test_list_check_and_api_credentials_never_expose_password(tmp_path, monkeypa
     """Verify CredentialHelper index, /api/credentials REST routes, and valiant credentials CLI."""
     from fastapi.testclient import TestClient
     from typer.testing import CliRunner
-    from backend.valiant.api.app import app as api_app
-    from backend.valiant.cli.main import app as cli_app
+    from valiantflow.api.app import app as api_app
+    from valiantflow.cli.main import app as cli_app
 
     index_file = tmp_path / "credentials.json"
     monkeypatch.setenv("VALIANT_CREDENTIALS_INDEX", str(index_file))

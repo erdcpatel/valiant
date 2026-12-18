@@ -6,7 +6,7 @@ import pytest
 from typing import Literal, Optional
 import polars as pl
 
-from backend.valiant import (
+from valiantflow import (
     Workflow,
     FunctionalWorkflow,
     step,

@@ -6,11 +6,11 @@ import pytest
 import asyncio
 from fastapi.testclient import TestClient
 
-from backend.valiant.api.app import app
-from backend.valiant.core.runner import WorkflowRunner, get_active_runner, signal_step_approval
-from backend.valiant.core.models import StepStatus, WorkflowStatus
-from backend.workflows.infrastructure_deployment import InfrastructureDeploymentWorkflow
-from backend.valiant.db.database import get_run_by_id, init_db
+from valiantflow.api.app import app
+from valiantflow.core.runner import WorkflowRunner, get_active_runner, signal_step_approval
+from valiantflow.core.models import StepStatus, WorkflowStatus
+from valiantflow.templates.infrastructure_deployment import InfrastructureDeploymentWorkflow
+from valiantflow.persistence.database import get_run_by_id, init_db
 
 
 def test_step_suspension_and_approval_resumption():

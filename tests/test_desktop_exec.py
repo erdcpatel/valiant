@@ -13,11 +13,11 @@ import sys
 import time
 from pathlib import Path
 
-from backend.valiant.core.context import WorkflowContext
-from backend.valiant.core.runner import WorkflowRunner
-from backend.valiant.core.workflow import Workflow, step
-from backend.valiant.core.models import RunEventType, StepStatus, StepResult
-from backend.valiant.core.logging import RunLogManager, get_log_path
+from valiantflow.core.context import WorkflowContext
+from valiantflow.core.runner import WorkflowRunner
+from valiantflow.core.workflow import Workflow, step
+from valiantflow.core.models import RunEventType, StepStatus, StepResult
+from valiantflow.core.logging import RunLogManager, get_log_path
 
 
 @pytest.mark.anyio

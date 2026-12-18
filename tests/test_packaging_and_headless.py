@@ -9,8 +9,8 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import backend.valiant as valiant_pkg
-from backend.valiant.api.app import create_valiant_app, mount_valiant
+import valiantflow as valiant_pkg
+from valiantflow.api.app import create_valiant_app, mount_valiant
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def _extract_pkg_name(req_line: str) -> str:
     cleaned = req_line.split("#", 1)[0].strip()
-    if not cleaned:
+    if not cleaned or cleaned.startswith("-"):
         return ""
     # Strip extras and version specifiers: e.g. uvicorn[standard]>=0.28.0 -> uvicorn
     name = re.split(r"[\[\s<>=!~;]", cleaned, maxsplit=1)[0]
@@ -118,3 +118,25 @@ def test_valiant_api_key_enforcement(monkeypatch):
             headers={"Authorization": "Bearer test-secret-token-123"},
         )
         assert ok_bearer.status_code == 200
+
+
+def test_lazy_init_exports_do_not_eagerly_import_tools():
+    """Verify PEP 562 lazy __getattr__ resolves helpers without eager import on package load."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys, valiantflow; "
+        "assert 'valiantflow.tools.browser' not in sys.modules; "
+        "assert 'valiantflow.tools.credentials' not in sys.modules; "
+        "bh = valiantflow.BrowserHelper; "
+        "assert bh.__name__ == 'BrowserHelper'; "
+        "assert 'valiantflow.tools.browser' in sys.modules"
+    )
+    res = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr

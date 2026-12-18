@@ -2,8 +2,8 @@
 Unit and integration tests for Valiant Run Comparator (P4).
 """
 import pytest
-from backend.valiant.core.comparator import compare_runs_data
-from backend.valiant.api.app import app
+from valiantflow.reporting.comparator import compare_runs_data
+from valiantflow.api.app import app
 from fastapi.testclient import TestClient
 
 
