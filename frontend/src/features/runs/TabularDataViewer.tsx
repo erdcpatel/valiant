@@ -15,6 +15,9 @@ import {
   RefreshCw,
   FileSpreadsheet,
   FileCode,
+  Maximize2,
+  Minimize2,
+  Columns3,
 } from 'lucide-react';
 import { TabularDataPayload, TabularColumn } from '../../types';
 import { fetchStepTabularData, getTabularExportUrl, TabularQueryResponse } from '../../api';
@@ -44,6 +47,20 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [columnsMenuOpen, setColumnsMenuOpen] = useState(false);
+  const [columnSearch, setColumnSearch] = useState('');
+  const [hiddenColumns, setHiddenColumns] = useState<Set<string>>(() => new Set());
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Allow Esc to exit fullscreen tabular view
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreen]);
 
   // Debounce search
   useEffect(() => {
@@ -132,10 +149,60 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
     return [];
   }, [data, initialPayload]);
 
+  const visibleColumns: TabularColumn[] = useMemo(
+    () => activeColumns.filter((c) => !hiddenColumns.has(c.name)),
+    [activeColumns, hiddenColumns]
+  );
+
+  const toggleColumn = (colName: string) => {
+    setHiddenColumns((prev) => {
+      const next = new Set(prev);
+      if (next.has(colName)) {
+        next.delete(colName);
+      } else if (activeColumns.length - next.size > 1) {
+        next.add(colName);
+      }
+      return next;
+    });
+  };
+
   const rows = data?.rows || initialPayload?.preview_rows || [];
   const totalRows = data?.total_rows ?? initialPayload?.total_rows ?? rows.length;
   const totalPages = data?.total_pages ?? Math.max(1, Math.ceil(totalRows / pageSize));
   const formattedSize = data?.formatted_size || initialPayload?.formatted_size || 'In-Memory';
+
+  const triggerClientDownload = (content: string, mimeType: string, filename: string) => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportFilteredCsv = () => {
+    const escapeCsv = (val: any): string => {
+      const str = val === null || val === undefined ? '' : typeof val === 'object' ? JSON.stringify(val) : String(val);
+      return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const header = visibleColumns.map((c) => escapeCsv(c.name)).join(',');
+    const body = rows.map((r) => visibleColumns.map((c) => escapeCsv(r[c.name])).join(',')).join('\n');
+    triggerClientDownload(`${header}\n${body}`, 'text/csv;charset=utf-8;', `${stepName}_filtered.csv`);
+  };
+
+  const handleExportFilteredJson = () => {
+    const projected = rows.map((r) => {
+      const obj: Record<string, any> = {};
+      visibleColumns.forEach((c) => {
+        obj[c.name] = r[c.name];
+      });
+      return obj;
+    });
+    triggerClientDownload(JSON.stringify(projected, null, 2), 'application/json;charset=utf-8;', `${stepName}_filtered.json`);
+  };
 
   const getTypeBadge = (col: TabularColumn) => {
     switch (col.category) {
@@ -172,8 +239,14 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
     return <span className="truncate max-w-sm">{String(val)}</span>;
   };
 
-  return (
-    <div className="flex flex-col h-full space-y-3">
+  const viewerContent = (
+    <div
+      className={
+        isFullscreen
+          ? 'fixed inset-4 z-50 flex flex-col space-y-3 bg-slate-950 border border-slate-700 rounded-2xl p-5 shadow-2xl'
+          : 'flex flex-col h-full space-y-3'
+      }
+    >
       {/* Top Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/80 p-3 rounded-lg border border-slate-800">
         {/* Left: Summary Badges */}
@@ -201,8 +274,8 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
           )}
         </div>
 
-        {/* Right: Search + PageSize + Export */}
-        <div className="flex items-center space-x-2">
+        {/* Right: Search + Columns + PageSize + Export + Fullscreen */}
+        <div className="flex flex-wrap items-center gap-2">
           {/* Quick Filter */}
           <div className="relative">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
@@ -211,12 +284,81 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
               placeholder="Search table..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8 pr-3 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500 w-36 sm:w-48 transition-colors"
+              className="pl-8 pr-3 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500 w-36 sm:w-44 transition-colors"
             />
+          </div>
+
+          {/* Column Visibility Selector */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setColumnsMenuOpen((prev) => !prev);
+                setExportMenuOpen(false);
+              }}
+              className="flex items-center space-x-1.5 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-700 text-xs font-medium transition-colors"
+            >
+              <Columns3 className="w-3.5 h-3.5 text-sky-400" />
+              <span>
+                Columns ({visibleColumns.length}/{activeColumns.length})
+              </span>
+            </button>
+
+            {columnsMenuOpen && (
+              <div className="absolute right-0 mt-1 w-64 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl p-2 z-50 space-y-2">
+                <div className="flex items-center justify-between text-[11px] px-1">
+                  <button
+                    type="button"
+                    onClick={() => setHiddenColumns(new Set())}
+                    className="text-sky-400 hover:underline font-medium"
+                  >
+                    Show All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setColumnsMenuOpen(false)}
+                    className="text-slate-400 hover:text-slate-200"
+                  >
+                    Done
+                  </button>
+                </div>
+                {activeColumns.length > 6 && (
+                  <input
+                    type="text"
+                    value={columnSearch}
+                    onChange={(e) => setColumnSearch(e.target.value)}
+                    placeholder="Filter columns..."
+                    className="w-full px-2 py-1 bg-slate-950 border border-slate-800 rounded text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+                  />
+                )}
+                <div className="max-h-52 overflow-y-auto space-y-0.5">
+                  {activeColumns
+                    .filter((c) => !columnSearch.trim() || c.name.toLowerCase().includes(columnSearch.trim().toLowerCase()))
+                    .map((col) => {
+                      const checked = !hiddenColumns.has(col.name);
+                      return (
+                        <label
+                          key={col.name}
+                          className="flex items-center space-x-2 px-2 py-1 rounded hover:bg-slate-800 cursor-pointer text-xs text-slate-200"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleColumn(col.name)}
+                            className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-950 text-sky-500"
+                          />
+                          <span className="truncate font-mono">{col.name}</span>
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Rows per page */}
           <select
+            aria-label="Rows per page"
             value={pageSize}
             onChange={(e) => {
               setPageSize(Number(e.target.value));
@@ -227,12 +369,17 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
             <option value={25}>25 / page</option>
             <option value={50}>50 / page</option>
             <option value={100}>100 / page</option>
+            <option value={500}>500 / page</option>
           </select>
 
           {/* Export Dropdown */}
           <div className="relative">
             <button
-              onClick={() => setExportMenuOpen(!exportMenuOpen)}
+              type="button"
+              onClick={() => {
+                setExportMenuOpen(!exportMenuOpen);
+                setColumnsMenuOpen(false);
+              }}
               className="flex items-center space-x-1.5 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-700 text-xs font-medium transition-colors"
             >
               <Download className="w-3.5 h-3.5 text-emerald-400" />
@@ -241,16 +388,40 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
 
             {exportMenuOpen && (
               <div 
-                className="absolute right-0 mt-1 w-44 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl py-1 z-50 animate-in fade-in zoom-in-95 duration-100"
+                className="absolute right-0 mt-1 w-56 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl py-1 z-50 animate-in fade-in zoom-in-95 duration-100"
                 onClick={() => setExportMenuOpen(false)}
               >
+                <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  Filtered View ({rows.length} rows, {visibleColumns.length} cols)
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExportFilteredCsv}
+                  className="w-full text-left flex items-center space-x-2 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-400 transition-colors"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                  <span>Export Filtered CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportFilteredJson}
+                  className="w-full text-left flex items-center space-x-2 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800 hover:text-amber-400 transition-colors"
+                >
+                  <FileCode className="w-4 h-4 text-amber-400" />
+                  <span>Export Filtered JSON</span>
+                </button>
+
+                <div className="my-1 border-t border-slate-800" />
+                <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  Full Dataset
+                </div>
                 <a
                   href={getTabularExportUrl(runId, stepName, 'csv', env)}
                   download={`${stepName}.csv`}
                   className="flex items-center space-x-2 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800 hover:text-emerald-400 transition-colors"
                 >
                   <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-                  <span>Download CSV</span>
+                  <span>Download All CSV</span>
                 </a>
                 <a
                   href={getTabularExportUrl(runId, stepName, 'parquet', env)}
@@ -258,7 +429,7 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
                   className="flex items-center space-x-2 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800 hover:text-sky-400 transition-colors"
                 >
                   <HardDrive className="w-4 h-4 text-sky-400" />
-                  <span>Download Parquet</span>
+                  <span>Download All Parquet</span>
                 </a>
                 <a
                   href={getTabularExportUrl(runId, stepName, 'json', env)}
@@ -266,11 +437,26 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
                   className="flex items-center space-x-2 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800 hover:text-amber-400 transition-colors"
                 >
                   <FileCode className="w-4 h-4 text-amber-400" />
-                  <span>Download JSON</span>
+                  <span>Download All JSON</span>
                 </a>
               </div>
             )}
           </div>
+
+          {/* Fullscreen Toggle */}
+          <button
+            type="button"
+            title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Expand table fullscreen'}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Expand table fullscreen'}
+            onClick={() => setIsFullscreen((prev) => !prev)}
+            className="flex items-center space-x-1 px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-700 text-xs font-medium transition-colors"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-3.5 h-3.5 text-sky-400" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5 text-slate-300" />
+            )}
+          </button>
         </div>
       </div>
 
@@ -282,14 +468,14 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
 
       {/* Main Table Grid */}
       <div className="flex-1 min-h-0 border border-slate-800 rounded-lg bg-slate-950 overflow-hidden flex flex-col">
-        <div className="flex-1 overflow-x-auto overflow-y-auto max-h-[520px]">
+        <div className={`flex-1 overflow-x-auto overflow-y-auto ${isFullscreen ? '' : 'max-h-[520px]'}`}>
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-900 sticky top-0 z-10 border-b border-slate-800 shadow-sm">
               <tr>
                 <th className="py-2.5 px-3 text-slate-500 font-mono text-[11px] w-12 text-center border-r border-slate-800/80 bg-slate-900 sticky left-0 z-20">
                   #
                 </th>
-                {activeColumns.map((col) => {
+                {visibleColumns.map((col) => {
                   const isSorted = sortBy === col.name;
                   return (
                     <th
@@ -322,7 +508,7 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
             <tbody className="divide-y divide-slate-800/60 font-mono text-slate-300">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={activeColumns.length + 1} className="py-12 text-center text-slate-500 italic">
+                  <td colSpan={visibleColumns.length + 1} className="py-12 text-center text-slate-500 italic">
                     {loading ? 'Executing Polars query...' : 'No matching tabular records found'}
                   </td>
                 </tr>
@@ -337,7 +523,7 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
                       <td className="py-2 px-3 text-slate-600 group-hover:text-slate-400 text-center text-[11px] border-r border-slate-800/80 bg-slate-950/80 sticky left-0 z-10">
                         {absoluteRowIdx}
                       </td>
-                      {activeColumns.map((col) => (
+                      {visibleColumns.map((col) => (
                         <td
                           key={col.name}
                           className="py-2 px-3.5 border-r border-slate-800/40 whitespace-nowrap text-xs"
@@ -410,4 +596,18 @@ export const TabularDataViewer: React.FC<TabularDataViewerProps> = ({
       </div>
     </div>
   );
+
+  if (isFullscreen) {
+    return (
+      <>
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-sm"
+          onClick={() => setIsFullscreen(false)}
+        />
+        {viewerContent}
+      </>
+    );
+  }
+
+  return viewerContent;
 };

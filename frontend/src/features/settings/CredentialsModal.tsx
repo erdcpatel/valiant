@@ -30,6 +30,7 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
   const [saving, setSaving] = useState(false);
   const [checkingTarget, setCheckingTarget] = useState<string | null>(null);
   const [deletingTarget, setDeletingTarget] = useState<string | null>(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -337,16 +338,39 @@ export const CredentialsModal: React.FC<CredentialsModalProps> = ({ isOpen, onCl
                           >
                             {checkingTarget === item.target ? 'Checking...' : 'Check'}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(item)}
-                            disabled={deletingTarget === item.target}
-                            aria-label={`Delete ${item.target}`}
-                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 transition-colors"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            <span>{deletingTarget === item.target ? 'Deleting...' : 'Delete'}</span>
-                          </button>
+                          {confirmDeleteTarget === item.target ? (
+                            <span className="inline-flex items-center space-x-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmDeleteTarget(null);
+                                  void handleDelete(item);
+                                }}
+                                disabled={deletingTarget === item.target}
+                                className="px-2 py-1 rounded-md text-[11px] font-semibold bg-rose-600 hover:bg-rose-500 text-white transition-colors"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteTarget(null)}
+                                className="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+                              >
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteTarget(item.target)}
+                              disabled={deletingTarget === item.target}
+                              aria-label={`Delete ${item.target}`}
+                              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 transition-colors"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              <span>{deletingTarget === item.target ? 'Deleting...' : 'Delete'}</span>
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}

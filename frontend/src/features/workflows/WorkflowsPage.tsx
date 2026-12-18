@@ -367,25 +367,25 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setModalTab('inputs')}
-                    className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded text-xs font-medium transition-colors ${
+                    className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
                       modalTab === 'inputs'
                         ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
                     <span>Inputs & Parameters</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setModalTab('dag')}
-                    className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded text-xs font-medium transition-colors ${
+                    className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded text-xs font-medium transition-colors whitespace-nowrap ${
                       modalTab === 'dag'
                         ? 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <Network className="h-3.5 w-3.5" />
+                    <Network className="h-3.5 w-3.5 shrink-0" />
                     <span>Pipeline Topology DAG</span>
                   </button>
                 </div>

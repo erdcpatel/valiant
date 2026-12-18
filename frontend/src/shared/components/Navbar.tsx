@@ -1,5 +1,5 @@
-import React from 'react';
-import { PlayCircle, History, Layers, Zap, Terminal, User, ShieldCheck, Clock, KeyRound, SlidersHorizontal } from 'lucide-react';
+import React, { useState } from 'react';
+import { PlayCircle, History, Layers, Zap, Terminal, User, ShieldCheck, Clock, KeyRound, SlidersHorizontal, MoreHorizontal } from 'lucide-react';
 import { UserProfile, EnvironmentInfo } from '../../types';
 import { EnvironmentSelector } from './EnvironmentSelector';
 
@@ -28,6 +28,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeEnvironment,
   onSelectEnvironment,
 }) => {
+  const [moreOpen, setMoreOpen] = useState(false);
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-800 bg-slate-950/80 backdrop-blur-md">
       <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
@@ -124,7 +125,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={onOpenConfig}
             title="Shared Workflow Config"
-            className="hidden md:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
+            className="hidden lg:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
             <span className="hidden xl:inline">Config</span>
@@ -134,7 +135,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={onOpenCredentials}
             title="OS Credential Store"
-            className="hidden md:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
+            className="hidden lg:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-medium text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
           >
             <KeyRound className="h-3.5 w-3.5 shrink-0 text-sky-400" />
             <span className="hidden xl:inline">Credentials</span>
@@ -145,11 +146,55 @@ export const Navbar: React.FC<NavbarProps> = ({
             target="_blank"
             rel="noreferrer"
             title="API Docs (Swagger)"
-            className="hidden md:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-mono font-medium text-slate-400 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
+            className="hidden lg:flex items-center space-x-1.5 px-2.5 xl:px-3 py-1.5 text-xs font-mono font-medium text-slate-400 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap"
           >
             <Terminal className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden xl:inline">API Docs</span>
           </a>
+
+          {/* Compact Overflow Menu for < lg viewports */}
+          <div className="relative lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMoreOpen((prev) => !prev)}
+              aria-label="More tools"
+              className="flex items-center p-1.5 rounded-lg text-slate-300 bg-slate-900 hover:bg-slate-800 border border-slate-800"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+            {moreOpen && (
+              <div
+                onClick={() => setMoreOpen(false)}
+                className="absolute right-0 mt-1.5 w-44 rounded-xl bg-slate-900 border border-slate-700 shadow-2xl py-1 z-50 text-xs"
+              >
+                <button
+                  type="button"
+                  onClick={onOpenConfig}
+                  className="w-full px-3 py-2 text-left flex items-center space-x-2 text-slate-200 hover:bg-slate-800"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-400" />
+                  <span>Shared Config</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenCredentials}
+                  className="w-full px-3 py-2 text-left flex items-center space-x-2 text-slate-200 hover:bg-slate-800"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-sky-400" />
+                  <span>OS Credentials</span>
+                </button>
+                <a
+                  href="/docs"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full px-3 py-2 flex items-center space-x-2 text-slate-200 hover:bg-slate-800"
+                >
+                  <Terminal className="h-3.5 w-3.5 text-slate-400" />
+                  <span>API Docs</span>
+                </a>
+              </div>
+            )}
+          </div>
 
           {/* User Sign-In Button / Active Badge */}
           <button
