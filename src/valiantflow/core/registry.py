@@ -173,17 +173,44 @@ class WorkflowRegistry:
             if not p.exists():
                 continue
 
-            # Support single Python files or recursive directory scanning
+            # Support single Python files, multi-file workflow packages (folder/workflow.py),
+            # or recursive directory scanning of single-file workflows.
+            ignored_dirs = (
+                ".venv",
+                "venv",
+                "node_modules",
+                "__pycache__",
+                ".git",
+                ".pytest_cache",
+                "shared",
+                "common",
+                "_shared",
+                "lib",
+                "helpers",
+            )
             files_to_load = []
+            package_roots: List[Path] = []
             if p.is_file() and p.suffix == ".py":
                 files_to_load = [p]
             elif p.is_dir():
-                for py_path in p.rglob("*.py"):
-                    parts = set(py_path.parts)
-                    # Ignore virtualenvs, caches, node_modules, git, and hidden directories
-                    if any(ign in parts for ign in (".venv", "venv", "node_modules", "__pycache__", ".git", ".pytest_cache")):
+                resolved_root = p.resolve()
+                # Detect package-style workflow folders containing workflow.py
+                for wf_entry in resolved_root.rglob("workflow.py"):
+                    rel_parts = wf_entry.relative_to(resolved_root).parts
+                    if any(ign in rel_parts[:-1] for ign in ignored_dirs):
+                        continue
+                    if wf_entry.parent != resolved_root:
+                        package_roots.append(wf_entry.parent)
+                        files_to_load.append(wf_entry)
+
+                for py_path in resolved_root.rglob("*.py"):
+                    rel_parts = py_path.relative_to(resolved_root).parts
+                    if any(ign in rel_parts[:-1] for ign in ignored_dirs):
                         continue
                     if py_path.name.startswith((".", "_")):
+                        continue
+                    # Skip helper modules inside a package-style workflow folder (only load workflow.py)
+                    if any(py_path.resolve().is_relative_to(pkg_root) for pkg_root in package_roots):
                         continue
                     files_to_load.append(py_path)
 
@@ -191,15 +218,52 @@ class WorkflowRegistry:
                 continue
 
             dir_for_sys_path = p.parent if p.is_file() else p
-            if str(dir_for_sys_path) not in sys.path:
-                sys.path.insert(0, str(dir_for_sys_path))
+            for sys_candidate in (dir_for_sys_path, dir_for_sys_path.parent):
+                resolved_candidate = str(sys_candidate.resolve())
+                if resolved_candidate not in sys.path:
+                    sys.path.insert(0, resolved_candidate)
 
             for file_path in files_to_load:
                 if file_path.name.startswith("__"):
                     continue
 
                 is_default_file = is_package_template(file_path)
-                module_name = f"valiant_discovered_{abs(hash(str(file_path.resolve())))}_{file_path.stem}"
+                is_pkg_member = (
+                    p.is_dir()
+                    and not is_default_file
+                    and (
+                        (file_path.parent / "__init__.py").exists()
+                        or file_path.parent in package_roots
+                    )
+                )
+                if is_pkg_member:
+                    rel_no_ext = file_path.resolve().relative_to(p.resolve()).with_suffix("")
+                    module_name = ".".join(rel_no_ext.parts)
+                    # Ensure parent package(s) exist in sys.modules for relative imports
+                    pkg_parts = rel_no_ext.parts[:-1]
+                    for idx in range(1, len(pkg_parts) + 1):
+                        pkg_name = ".".join(pkg_parts[:idx])
+                        if pkg_name not in sys.modules:
+                            pkg_dir = p.resolve().joinpath(*pkg_parts[:idx])
+                            init_file = pkg_dir / "__init__.py"
+                            pkg_spec = importlib.util.spec_from_file_location(
+                                pkg_name,
+                                str(init_file) if init_file.exists() else None,
+                                submodule_search_locations=[str(pkg_dir)],
+                            )
+                            if pkg_spec:
+                                pkg_mod = importlib.util.module_from_spec(pkg_spec)
+                                sys.modules[pkg_name] = pkg_mod
+                                if pkg_spec.loader and init_file.exists():
+                                    pkg_spec.loader.exec_module(pkg_mod)
+                else:
+                    module_name = f"valiant_discovered_{abs(hash(str(file_path.resolve())))}_{file_path.stem}"
+
+                fallback_stem = (
+                    file_path.parent.name
+                    if file_path.name == "workflow.py" and p.is_dir() and file_path.parent != p.resolve()
+                    else file_path.stem
+                )
                 try:
                     spec = importlib.util.spec_from_file_location(module_name, str(file_path))
                     if spec and spec.loader:
@@ -209,7 +273,7 @@ class WorkflowRegistry:
 
                         for _, obj in inspect.getmembers(mod, inspect.isclass):
                             if issubclass(obj, Workflow) and obj is not Workflow:
-                                wf_id = _derive_workflow_id(obj, file_path.stem)
+                                wf_id = _derive_workflow_id(obj, fallback_stem)
                                 self._workflows[wf_id] = obj
                                 if is_default_file:
                                     self._default_workflow_ids.add(wf_id)
@@ -217,7 +281,7 @@ class WorkflowRegistry:
                         # Also discover top-level functional Workflow instances
                         for _, obj in inspect.getmembers(mod):
                             if isinstance(obj, Workflow) and not isinstance(obj, type):
-                                wf_id = _derive_workflow_id(obj, file_path.stem)
+                                wf_id = _derive_workflow_id(obj, fallback_stem)
                                 if wf_id:
                                     self._workflows[wf_id] = obj
                                     if is_default_file:

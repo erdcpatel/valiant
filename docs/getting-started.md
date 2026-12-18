@@ -34,26 +34,37 @@ valiant init
 
 ```text
 my-automations/
-├── .env                          # Environment defaults (VALIANT_ENV, VALIANT_WORKFLOWS_DIR)
+├── .env                          # Environment defaults (VALIANT_ENV, VALIANT_HOME, VALIANT_WORKFLOWS_DIR)
+├── .gitignore                    # Ignores .valiant/, *.db, .env, __pycache__/
+├── requirements.txt              # Client-side dependencies (valiantflow + workflow packages)
 ├── config/
 │   ├── config.common.json        # Shared config across all environments
 │   ├── config.dev.json           # DEV overrides
 │   ├── config.uat.json           # UAT overrides
 │   └── config.prod.json          # PROD overrides
+├── shared/                       # Reusable Python helpers shared across workflows
+│   ├── __init__.py
+│   └── helpers.py                # Import via `from shared.helpers import ...`
 ├── workflows/
-│   └── starter_workflow.py       # Ready-to-run starter workflow
+│   ├── starter_workflow.py       # Single-file workflow
+│   └── complex_flow/             # Optional multi-file workflow package (`valiant new ... --style package`)
+│       ├── __init__.py
+│       ├── workflow.py           # Entrypoint discovered by ValiantFlow
+│       └── helpers.py            # Relative import: `from .helpers import ...`
 ├── .agents/skills/               # Bundled AI agent SKILL.md files
 └── .github/copilot-instructions.md
 ```
 
-Pass `--style functional` to scaffold the starter workflow in functional style, or `--no-skills` to skip installing agent skills.
+Pass `--style functional` to scaffold the starter workflow in functional style, or `--no-skills` to skip installing agent skills. For complex multi-file workflows, use `valiant new my_pipeline --style package`.
 
 ## 3. Author Your First Workflow
 
-Scaffold a new workflow file in `./workflows/`:
+Scaffold a new workflow file in `./workflows/` (or a multi-file package with `--style package`):
 
 ```bash
 valiant new release_check --style functional
+# Or for multi-file workflows:
+valiant new order_recon --style package
 ```
 
 Or write `./workflows/release_check.py` directly using the public `valiantflow` API:
@@ -111,6 +122,21 @@ Useful flags for `valiant serve`:
 | `--no-defaults` | Hide built-in template workflows from the catalog. |
 | `--api-only` | Run headless REST/WebSocket API without serving the web UI. |
 | `--reload` | Enable auto-reload during workflow development. |
+
+## 5. Testing Client Workflows with Pytest
+
+You can unit-test any custom workflow directly using `WorkflowRunner`:
+
+```python
+import asyncio
+from workflows.release_check import wf  # or ReleaseCheckWorkflow()
+from valiantflow import WorkflowRunner
+
+
+def test_release_check():
+    result = asyncio.run(WorkflowRunner(wf).run(inputs={"service": "orders-api"}))
+    assert result.success is True
+```
 
 ## Next Steps
 
