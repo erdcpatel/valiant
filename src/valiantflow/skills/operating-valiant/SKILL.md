@@ -27,14 +27,23 @@ valiant runs --env dev --limit 10
 valiant logs <run_id> --env dev --follow
 valiant report <run_id> --env dev --output report.html --open
 
-# Scaffold a new workflow or install/refresh bundled AI agent skills
+# Scaffold a new workflow (single-file or multi-file package) or manage AI agent skills
 valiant new my_pipeline --style compact
+valiant new complex_pipeline --style package
 valiant skills list
 valiant skills install
 # Windows / global user-level skills install:
 #   POSIX:   ~/.agents/skills/
 #   Windows: %USERPROFILE%\.agents\skills\
 valiant skills install --global
+# Refresh bundled skills & .github/copilot-instructions.md after `pip install -U valiantflow`
+valiant upgrade
+
+# Manage OS-native credentials (Windows Credential Manager / macOS Keychain / Secret Service)
+valiant credentials list
+valiant credentials set <target> --username <user>
+valiant credentials check <target>
+valiant credentials delete <target>
 ```
 
 > **Windows Compatibility:** ValiantFlow resolves binaries via `shutil.which` (e.g. `mvn.cmd`, `npm.cmd`), terminates process trees via `taskkill /F /T` on Windows (`os.killpg` on POSIX), and reads/writes all workflow logs, reports, and skills as UTF-8. In PowerShell, set environment variables with `$env:VALIANT_ENV="dev"`.

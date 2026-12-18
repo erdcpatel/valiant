@@ -56,7 +56,7 @@ Because ValiantFlow is installed as a package, use this guide and `.github/skill
 ## 1. Core Imports & Workflow Authoring
 - **Imports**: `from valiantflow import Workflow, step, workflow, InputField, InputType, StepResult, WorkflowContext, ConfigStore`
 - **Built-in Tools**: `from valiantflow import BrowserHelper, CredentialHelper, GitHelper, MavenHelper, DockerHelper`
-- **Placement**: Put domain workflows in `./workflows/*.py` (auto-discovered by `valiant list`, `valiant run`, and `valiant serve`).
+- **Placement**: Put single-file workflows in `./workflows/*.py` and multi-file workflow packages in `./workflows/<name>/workflow.py` (supports relative imports like `from .helpers import ...`). Put cross-workflow shared Python code in `./shared/` (`from shared.helpers import ...`) and client dependencies in `./requirements.txt`.
 - **Return Values**: Return `self.success("msg", data=...)`, `self.failure("reason")`, or return a Polars `DataFrame` / `dict` / `str` directly.
 - **Tabular Data**: ALWAYS use **Polars** (`import polars as pl`); NEVER use Pandas. Passing a `pl.DataFrame` as `data=df` automatically creates a dual-tier Parquet artifact + interactive UI table preview.
 
@@ -466,9 +466,9 @@ def start_server(
 def scaffold_workflow(
     name: str = typer.Argument(..., help="Workflow name in snake_case (e.g. data_sync)"),
     directory: Optional[str] = typer.Option(None, "--dir", "-d", help="Target directory (defaults to 'workflows' or 'src/valiantflow/templates')"),
-    style: str = typer.Option("compact", "--style", "-s", help="Template style: 'compact' (modern type-annotated), 'functional' (micro-workflow), or 'standard'")
+    style: str = typer.Option("compact", "--style", "-s", help="Template style: 'compact', 'functional', 'package' (multi-file folder), or 'standard'")
 ):
-    """Scaffold a new production-ready workflow template file."""
+    """Scaffold a new production-ready workflow file or multi-file package."""
     import re
     clean_name = re.sub(r"[^a-zA-Z0-9_]", "_", name).strip("_").lower()
     if clean_name and clean_name[0].isdigit():
@@ -486,6 +486,51 @@ def scaffold_workflow(
         target_dir = Path("workflows")
 
     target_dir.mkdir(parents=True, exist_ok=True)
+    if style.lower() == "package":
+        pkg_dir = target_dir / name
+        entry_file = pkg_dir / "workflow.py"
+        if entry_file.exists():
+            console.print(f"[red]Error: Package workflow {entry_file} already exists.[/red]")
+            raise typer.Exit(code=1)
+        pkg_dir.mkdir(parents=True, exist_ok=True)
+        (pkg_dir / "__init__.py").write_text(
+            f'"""Multi-file ValiantFlow workflow package: {name}."""\n',
+            encoding="utf-8",
+        )
+        (pkg_dir / "helpers.py").write_text(
+            f'''"""Domain helpers dedicated to the '{name}' workflow package."""
+
+
+def format_summary(target: str, count: int) -> str:
+    return f"Processed {{count}} item(s) for '{{target}}'"
+''',
+            encoding="utf-8",
+        )
+        entry_file.write_text(
+            f'''"""
+{name} - Multi-file Package Workflow
+"""
+from valiantflow import Workflow, step, workflow
+from .helpers import format_summary
+
+
+@workflow(name="{name}", description="Multi-file workflow package for {name.replace('_', ' ')}")
+class {class_name}(Workflow):
+    name = "{name.replace('_', ' ').title()}"
+    tags = ["package", "automation"]
+
+    target: str = "default"
+    count: int = 3
+
+    @step("Run Package Task")
+    def run_task(self, target: str, count: int):
+        return format_summary(target, count)
+''',
+            encoding="utf-8",
+        )
+        console.print(f"[bold green]✓ Scaffolded package workflow:[/] [cyan]{pkg_dir}/[/] (workflow.py + helpers.py)")
+        return
+
     target_file = target_dir / f"{name}.py"
 
     if target_file.exists():
@@ -779,6 +824,41 @@ venv/
             import json
             cfg_file.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
+    # Scaffold shared/ common code package if not present
+    shared_dir = target_root / "shared"
+    if not shared_dir.exists():
+        shared_dir.mkdir(parents=True, exist_ok=True)
+        (shared_dir / "__init__.py").write_text(
+            '"""Shared utilities and clients reused across multiple workflows."""\n',
+            encoding="utf-8",
+        )
+        (shared_dir / "helpers.py").write_text(
+            '''"""
+Common helpers shared across ValiantFlow workflows.
+Import from any workflow with: ``from shared.helpers import get_env_tag``
+"""
+from valiantflow import ConfigStore
+
+
+def get_env_tag(env: str, key: str, default: str = "") -> str:
+    """Example helper reading shared configuration values."""
+    val = ConfigStore.get(key, default=default, env=env)
+    return str(val) if val is not None else default
+''',
+            encoding="utf-8",
+        )
+
+    # Scaffold client-side requirements.txt if not present
+    req_file = target_root / "requirements.txt"
+    if not req_file.exists():
+        from .. import __version__
+        req_content = f"""# Client-side Python dependencies for this ValiantFlow project
+valiantflow>={__version__}
+
+# Add workflow-specific packages below (e.g. httpx, paramiko, oracledb, boto3):
+"""
+        req_file.write_text(req_content, encoding="utf-8")
+
     installed_skills: List[Path] = []
     skills_dir = target_root / ".agents" / "skills"
     github_skills_dir = target_root / ".github" / "skills"
@@ -800,7 +880,9 @@ venv/
     console.print(Panel(
         f"[bold green]✓ ValiantFlow project initialized successfully![/]\n\n"
         f"  Workflows folder:  [cyan]{workflows_dir}[/]\n"
+        f"  Shared code:       [cyan]{shared_dir}[/] (common helpers across workflows)\n"
         f"  Config folder:     [cyan]{config_dir}[/] (common, dev, uat, prod)\n"
+        f"  Dependencies:      [cyan]{req_file}[/]\n"
         f"  Starter workflow:  [cyan]{starter_file}[/]\n"
         f"{skills_line}\n"
         f"[bold white]Next Steps:[reset]\n"

@@ -243,3 +243,60 @@ def test_port_availability_detection():
         sock.close()
 
 
+def test_init_scaffolds_shared_and_requirements_and_package_workflow_discovery(tmp_path, monkeypatch):
+    """Verify valiant init creates shared/ & requirements.txt and package workflows resolve relative & shared imports."""
+    import asyncio
+    from typer.testing import CliRunner
+    from valiantflow.cli.main import app
+    from valiantflow.core.registry import WorkflowRegistry
+    from valiantflow.core.runner import WorkflowRunner
+
+    runner = CliRunner()
+    monkeypatch.chdir(tmp_path)
+
+    res_init = runner.invoke(app, ["init", "--no-skills"])
+    assert res_init.exit_code == 0, res_init.output
+    assert (tmp_path / "shared" / "__init__.py").exists()
+    assert (tmp_path / "shared" / "helpers.py").exists()
+    assert (tmp_path / "requirements.txt").exists()
+    assert "valiantflow>=" in (tmp_path / "requirements.txt").read_text(encoding="utf-8")
+
+    # Scaffold a multi-file package workflow with relative imports
+    res_new = runner.invoke(app, ["new", "order_recon", "--style", "package", "--dir", str(tmp_path / "workflows")])
+    assert res_new.exit_code == 0, res_new.output
+    assert (tmp_path / "workflows" / "order_recon" / "workflow.py").exists()
+    assert (tmp_path / "workflows" / "order_recon" / "helpers.py").exists()
+
+    # Add a shared/common folder inside workflows/ that should be skipped by discovery
+    (tmp_path / "workflows" / "common").mkdir(parents=True)
+    (tmp_path / "workflows" / "common" / "broken_if_imported.py").write_text("raise RuntimeError('should not execute')\n", encoding="utf-8")
+
+    # Add a workflow that imports from root ./shared/helpers.py
+    (tmp_path / "workflows" / "uses_shared.py").write_text(
+        '''from valiantflow import workflow
+from shared.helpers import get_env_tag
+
+wf = workflow("uses_shared")
+
+@wf.step("Check Shared")
+def check_shared():
+    return get_env_tag("dev", "missing_key", default="ok_from_shared")
+''',
+        encoding="utf-8",
+    )
+
+    reg = WorkflowRegistry()
+    reg.discover(search_dirs=[str(tmp_path / "workflows")])
+
+    assert "order_recon" in reg.list_workflows()
+    assert "uses_shared" in reg.list_workflows()
+
+    pkg_result = asyncio.run(WorkflowRunner(reg.get_instance("order_recon")).run(inputs={"target": "orders", "count": 2}))
+    assert pkg_result.success is True
+    assert "orders" in pkg_result.results[0].message
+
+    shared_result = asyncio.run(WorkflowRunner(reg.get_instance("uses_shared")).run(inputs={}))
+    assert shared_result.success is True
+    assert shared_result.results[0].message == "ok_from_shared"
+
+

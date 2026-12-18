@@ -272,22 +272,29 @@ When using ValiantFlow via `pip install valiantflow`, organize your repository a
 
 ```text
 my-automations/
-├── .env                       # Environment configs (VALIANT_ENV=dev, secrets)
-├── requirements.txt           # Project dependencies (valiantflow, polars, etc.)
+├── .env                       # Environment configs (VALIANT_ENV=dev, VALIANT_HOME=.valiant)
+├── requirements.txt           # Client-side dependencies (valiantflow + workflow packages)
+├── shared/                    # Common Python utilities shared across workflows (`from shared.helpers import ...`)
+│   ├── __init__.py
+│   └── helpers.py
 └── workflows/                 # Standard discovery directory
     ├── starter_workflow.py    # Created by 'valiant init'
-    └── custom_pipeline.py     # Your custom workflow definitions
+    ├── custom_pipeline.py     # Single-file workflow definitions
+    └── complex_flow/          # Multi-file workflow package (`valiant new complex_flow --style package`)
+        ├── __init__.py
+        ├── workflow.py        # Entrypoint discovered by ValiantFlow
+        └── helpers.py         # Relative import: `from .helpers import ...`
 ```
 
-The registry automatically searches for workflow `.py` files in:
-1. `workflows/` (root workspace directory — standard convention)
+The registry automatically searches for workflow `.py` files (and `<package>/workflow.py` packages) in:
+1. `workflows/` (root workspace directory — standard convention; `shared/`, `common/`, `_shared/`, `lib/`, `helpers/` subfolders are skipped)
 2. `$VALIANT_WORKFLOWS_DIR` (environment variable override if using custom paths)
 3. Specific directories or files passed explicitly via `--dir` (e.g. `valiant list --dir ./my_file.py`)
 4. `src/valiantflow/templates/` (internal platform templates)
 
 ### Scaffolding and Initializing Workflows:
 ```bash
-# Initialize a new project with a workflows/ directory and starter template
+# Initialize a new project with workflows/, shared/, config/, requirements.txt, and starter template
 valiant init
 
 # Scaffolds a modern compact workflow (type-annotated, minimal boilerplate)
@@ -295,6 +302,9 @@ valiant new order_sync --style compact
 
 # Scaffolds a functional micro-workflow (script-style, ultra-minimal)
 valiant new quick_deploy --style functional
+
+# Scaffolds a multi-file workflow package (workflows/complex_recon/workflow.py + helpers.py)
+valiant new complex_recon --style package
 
 # Discover and run a specific custom workflow directory or single file
 valiant list --dir ./my_workflows --no-defaults
