@@ -41,9 +41,14 @@ dependencies = [
     "keyring>=24.0",
 ]
 
+[project.optional-dependencies]
+docs = [
+    "zensical==0.0.67",
+]
+
 [project.urls]
 Homepage = "https://github.com/erdcpatel/valiant"
-Documentation = "https://github.com/erdcpatel/valiant#readme"
+Documentation = "https://erdcpatel.github.io/valiant/"
 Repository = "https://github.com/erdcpatel/valiant.git"
 Issues = "https://github.com/erdcpatel/valiant/issues"
 

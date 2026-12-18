@@ -1,0 +1,19 @@
+# ValiantFlow
+
+> Developer-first Python workflow automation and orchestration platform (`pip install valiantflow`) combining a FastAPI backend, isolated per-environment SQLite persistence, a real-time React operations dashboard, and a Typer CLI.
+
+## Documentation
+
+- [Home](https://erdcpatel.github.io/valiant/): Product overview, core capabilities, and 60-second quickstart.
+- [Getting Started](https://erdcpatel.github.io/valiant/getting-started/): Installation, `valiant init`, authoring your first workflow, and `valiant serve`.
+- [Authoring Workflows](https://erdcpatel.github.io/valiant/authoring/): Functional and class-based authoring, `@workflow`/`@step`/`@wf.approval`, `WorkflowContext`, parallel groups, retries, timeouts, conditions, and built-in helpers.
+- [Inputs & Config](https://erdcpatel.github.io/valiant/inputs-and-config/): Dynamic dropdowns (`options_source`, `options_resolver`), cascading inputs (`depends_on`), `advanced=True` sections, and layered per-environment `ConfigStore`.
+- [Operating ValiantFlow](https://erdcpatel.github.io/valiant/operating/): CLI reference (`run`, `list`, `runs`, `logs`, `report`, `new`, `skills`, `upgrade`, `credentials`), environments, schedules, webhooks, OS credentials, artifacts, and human-in-the-loop approvals.
+- [API Reference](https://erdcpatel.github.io/valiant/api/): Complete REST endpoint table, WebSocket event stream, headers, and FastAPI embedding (`create_valiant_app`, `mount_valiant`).
+- [AI Agents & Skills](https://erdcpatel.github.io/valiant/ai-agents/): Bundled `SKILL.md` guides, `valiant skills install`, and `valiant upgrade` sync.
+- [Security](https://erdcpatel.github.io/valiant/security/): Authentication environment variables, roles, production guardrails, webhook verification, and secret masking.
+
+## Links
+
+- [GitHub Repository](https://github.com/erdcpatel/valiant): Source code, issue tracker, and releases.
+- [PyPI Package](https://pypi.org/project/valiantflow/): Official Python distribution (`valiantflow`).
