@@ -18,9 +18,14 @@ import {
 interface ConfigModalProps {
   isOpen: boolean;
   onClose: () => void;
+  activeEnvironment?: string;
 }
 
-export const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, onClose }) => {
+export const ConfigModal: React.FC<ConfigModalProps> = ({
+  isOpen,
+  onClose,
+  activeEnvironment = 'dev',
+}) => {
   const [entries, setEntries] = useState<Record<string, SharedConfigEntry>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -30,6 +35,7 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, onClose }) => 
   const [keyName, setKeyName] = useState('');
   const [jsonValue, setJsonValue] = useState('[\n  "us-east-1",\n  "eu-west-1"\n]');
   const [description, setDescription] = useState('');
+  const [scope, setScope] = useState<'env' | 'common' | 'local'>('env');
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -62,7 +68,7 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, onClose }) => 
     return () => {
       cancelled = true;
     };
-  }, [isOpen]);
+  }, [isOpen, activeEnvironment]);
 
   if (!isOpen) return null;
 
@@ -85,8 +91,8 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, onClose }) => 
     setError(null);
     setNotice(null);
     try {
-      await upsertSharedConfig(cleanedKey, parsed, description);
-      setNotice(`Saved shared config '${cleanedKey}'.`);
+      await upsertSharedConfig(cleanedKey, parsed, description, scope);
+      setNotice(`Saved shared config '${cleanedKey}' (${scope === 'common' ? 'common' : scope === 'local' ? `local:${activeEnvironment}` : activeEnvironment}).`);
       setKeyName('');
       setDescription('');
       await refresh();
@@ -120,9 +126,14 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, onClose }) => 
               <SlidersHorizontal className="h-4 w-4 text-indigo-400" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-white">Shared Workflow Config & Metadata</h2>
+              <h2 className="text-base font-semibold text-white">
+                Shared Workflow Config & Metadata{' '}
+                <span className="ml-1.5 px-2 py-0.5 text-[10px] font-mono uppercase rounded-full bg-slate-800 text-sky-300 border border-slate-700">
+                  {activeEnvironment}
+                </span>
+              </h2>
               <p className="text-xs text-slate-400">
-                Reusable lists and cascading mappings (.valiant/config.json) referenced via <code className="text-sky-300">options_source</code> or <code className="text-sky-300">ConfigStore.get(...)</code>.
+                Layered config (<code className="text-sky-300">config/config.common.json</code> → <code className="text-sky-300">config/config.{activeEnvironment}.json</code> → <code className="text-sky-300">.valiant/config.{activeEnvironment}.json</code>).
               </p>
             </div>
           </div>
@@ -158,7 +169,7 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, onClose }) => 
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
               Add or Update Shared Metadata Key
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div className="space-y-1">
                 <label htmlFor="cfg-key" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   Config Key
@@ -171,6 +182,21 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, onClose }) => 
                   placeholder="e.g. regions or clusters_by_region"
                   className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-sky-500 font-mono"
                 />
+              </div>
+              <div className="space-y-1">
+                <label htmlFor="cfg-scope" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Target Layer
+                </label>
+                <select
+                  id="cfg-scope"
+                  value={scope}
+                  onChange={(e) => setScope(e.target.value as 'env' | 'common' | 'local')}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-sky-500"
+                >
+                  <option value="env">{activeEnvironment.toUpperCase()} (config/config.{activeEnvironment}.json)</option>
+                  <option value="common">Common (config/config.common.json)</option>
+                  <option value="local">Local Override (.valiant/config.{activeEnvironment}.json)</option>
+                </select>
               </div>
               <div className="space-y-1">
                 <label htmlFor="cfg-desc" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -244,6 +270,11 @@ export const ConfigModal: React.FC<ConfigModalProps> = ({ isOpen, onClose }) => 
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-center space-x-2">
                           <span className="font-mono text-xs font-semibold text-sky-300">{k}</span>
+                          {item.source && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono uppercase bg-slate-800 text-slate-300 border border-slate-700">
+                              {item.source}
+                            </span>
+                          )}
                           {item.description && (
                             <span className="text-[11px] text-slate-400 truncate">— {item.description}</span>
                           )}

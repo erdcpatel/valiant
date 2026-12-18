@@ -464,6 +464,7 @@ export function App() {
       <ConfigModal
         isOpen={isConfigModalOpen}
         onClose={() => setIsConfigModalOpen(false)}
+        activeEnvironment={activeEnvironment}
       />
     </div>
   );
