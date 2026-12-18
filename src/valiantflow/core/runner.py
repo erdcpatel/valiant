@@ -65,6 +65,12 @@ def signal_step_approval(
     return False
 
 
+def generate_run_id(prefix: str = "run") -> str:
+    """Generate a human-readable, chronologically sortable run ID using local time."""
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return f"{prefix}_{stamp}_{uuid.uuid4().hex[:6]}"
+
+
 class WorkflowRunner:
     """
     Executes a Workflow with concurrency control, timeouts, retries,
@@ -83,7 +89,7 @@ class WorkflowRunner:
         profile: Optional[str] = None
     ):
         self.workflow = workflow
-        self.run_id = run_id or f"run_{uuid.uuid4().hex[:10]}"
+        self.run_id = run_id or generate_run_id("run")
         self.parent_run_id = parent_run_id
         self.resumed_from_step = resumed_from_step
         self.stop_on_failure = stop_on_failure
