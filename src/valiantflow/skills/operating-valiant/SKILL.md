@@ -76,3 +76,11 @@ valiant credentials delete <target>
 | Schedules & Webhooks | `GET/POST /api/schedules`, `GET/POST /api/webhooks`, `POST /api/webhooks/{token}` |
 
 > **UI Scheduling Tip:** Operators can schedule any workflow directly from **Run History**, **Run Details**, a finished **Live Run**, or the **Workflow Launch** modal (`Schedule...`), using the **Daily / Interval / Weekly / Custom Cron** cadence picker (local time → UTC cron) and schema-driven `DynamicInputForm` inputs.
+
+## 4. Workflow Catalog
+
+- Switch the dashboard catalog between **Grid** and **List** layouts.
+- Pin frequently used workflows to keep them easy to find.
+- Use the workflow card or row to inspect its latest run status.
+- Hide built-in templates when focusing on custom project workflows.
+- Layout, pins, and template-filter preferences are browser-local; workflow discovery and server state are unchanged.

@@ -556,5 +556,6 @@ When ValiantFlow is installed or cloned, default workflows in `src/valiantflow/t
 - **Permanent AI Learning Resource**: Default workflows remain in `src/valiantflow/templates/` so AI agents can inspect, learn, and author domain-specific workflows following validated platform patterns.
 - **Automatic Tagging**: Discovered workflows from `src/valiantflow/templates/` (or declaring `is_default = True`) receive `"is_default": True` in their schema.
 - **Client UI Toggle**: Clients can toggle "Hide Built-in Templates" in the Web UI catalog with 1 click (persisted in `localStorage`), keeping the interface focused on custom enterprise workflows.
+- **Catalog Presentation**: The dashboard supports Grid/List layouts, pinned workflows, and last-run status. These are browser-local presentation preferences, not workflow metadata or server-side configuration.
 - **API & Environment Filtering**: `GET /api/workflows?include_defaults=false` or setting `VALIANT_HIDE_DEFAULTS=1` excludes default templates from API responses.
 

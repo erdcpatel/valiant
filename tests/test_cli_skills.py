@@ -17,6 +17,7 @@ def test_bundled_skills_present_and_valid():
     assert "operating-valiant" in names
     assert "debugging-and-auditing" in names
     assert "devops-and-data-pipelines" in names
+    assert "code-review" in names
     for name, desc, content in skills:
         assert desc, f"Skill '{name}' missing description in frontmatter"
         assert content.startswith("---"), f"Skill '{name}' missing YAML frontmatter"
@@ -76,7 +77,7 @@ def test_cli_skills_install_and_init(tmp_path):
     proj_all = tmp_path / "proj_all_agents"
     res_install = runner.invoke(app, ["skills", "install", "--dir", str(proj_all), "--all-agents"])
     assert res_install.exit_code == 0
-    for skill in ("authoring-workflows", "operating-valiant", "debugging-and-auditing", "devops-and-data-pipelines"):
+    for skill in ("authoring-workflows", "operating-valiant", "debugging-and-auditing", "devops-and-data-pipelines", "code-review"):
         assert (proj_all / ".agents" / "skills" / skill / "SKILL.md").is_file()
         assert (proj_all / ".claude" / "skills" / skill / "SKILL.md").is_file()
         assert (proj_all / ".github" / "skills" / skill / "SKILL.md").is_file()
@@ -105,13 +106,22 @@ def test_cli_upgrade_refreshes_skills_and_copilot_kb_without_touching_workflows(
     assert "valiant upgrade" in updated_kb
 
 
-def test_repo_and_bundled_authoring_skill_stay_in_sync():
-    """Ensure .agents/skills and src/valiantflow/skills authoring-workflows/SKILL.md never drift."""
+def test_repo_and_bundled_skills_stay_in_sync():
+    """Ensure repository skills and packaged skills never drift."""
     from pathlib import Path
 
     root = Path(__file__).resolve().parent.parent
-    repo_skill = (root / ".agents" / "skills" / "authoring-workflows" / "SKILL.md").read_text(encoding="utf-8")
-    bundled_skill = (root / "src" / "valiantflow" / "skills" / "authoring-workflows" / "SKILL.md").read_text(encoding="utf-8")
-    assert repo_skill == bundled_skill, (
-        ".agents/skills/authoring-workflows/SKILL.md and src/valiantflow/skills/authoring-workflows/SKILL.md are out of sync!"
+    skill_names = (
+        "authoring-workflows",
+        "operating-valiant",
+        "debugging-and-auditing",
+        "devops-and-data-pipelines",
+        "code-review",
     )
+    for skill_name in skill_names:
+        repo_skill = (root / ".agents" / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8")
+        bundled_skill = (root / "src" / "valiantflow" / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8")
+        assert repo_skill == bundled_skill, (
+            f".agents/skills/{skill_name}/SKILL.md and "
+            f"src/valiantflow/skills/{skill_name}/SKILL.md are out of sync!"
+        )

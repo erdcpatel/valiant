@@ -3,7 +3,7 @@
 ValiantFlow is a **developer-first Python Workflow Automation & Orchestration Platform** built for simplicity, high performance, and enterprise reliability (published on PyPI as [`valiantflow`](https://pypi.org/project/valiantflow/)). Define complex multi-step automated workflows with Python decorators, execute them via CLI, Web UI, or REST API, and monitor live step-by-step executions in real-time.
 
 > [!NOTE]
-> **Public Beta (v0.0.5)**: ValiantFlow is currently in active public beta. All workflows, execution engine primitives, and web dashboard features are fully operational. Contributions, issues, and feature requests are welcomed!
+> **Release 0.1.0 is pending:** the package metadata and runtime version are set to `0.1.0`, but this release has not been published yet. Contributions, issues, and feature requests are welcomed!
 
 ---
 
@@ -24,6 +24,8 @@ ValiantFlow is a **developer-first Python Workflow Automation & Orchestration Pl
 - **📊 First-Class Tabular Data (Polars Exclusively)**: Native support for SQL query results, high-throughput datasets, and analytics transformations powered strictly by Polars (zero Pandas). Dual-tier architecture (compact UI preview + zero-copy Parquet artifact caching), instant (<5ms) lazy in-drawer search/sort/pagination, and 1-click downloads (`CSV`, `Parquet`, `JSON`).
 - **📑 Standalone Multi-Tab HTML Execution & Audit Reports**: Single-click offline-ready interactive reports with zero external dependencies, embedded CSS/SVGs, 5 tabs (Executive Overview with duration distribution bar, Step Breakdown with Expanders and filter pills, Polars Tabular Datasets with live client-side search/sort/CSV copy, Governance Audit Trail with verification seal, and Raw Logs Monospace Terminal & Masked Context JSON), Dark/Light theme switch, and browser-native print-to-PDF (`@media print`).
 - **👁️ Client Template Filtering**: One-click UI toggle to hide or show built-in default templates (`Show/Hide Default Templates`) with persistent local storage, keeping the catalog clean for custom workflows while preserving templates for AI agents to inspect and author.
+- **📌 Workflow Catalog Views**: Switch between Grid and List layouts, pin frequently used workflows, and see each workflow's latest run status directly in the catalog.
+- **📦 Project Workflows & Shared Code**: Initialize `workflows/`, `shared/`, environment config, and `requirements.txt`; scaffold single-file workflows or multi-file workflow packages with relative imports.
 - **🎛️ Dynamic Inputs, Shared Config & Agent Sync**: Searchable/cascading workflow dropdowns (`options_source`, `options_resolver`, `depends_on`), collapsible `advanced=True` parameter sections, browser `localStorage` input memory, layered per-environment metadata via `ConfigStore` (`config/config.common.json` → `config/config.{env}.json` → `.valiant/config.{env}.json`, `/api/config`, and Navbar **Config** modal), Run **Artifacts** preview + individual/ZIP download (`/api/runs/{id}/artifacts/zip`), and `valiant upgrade` to refresh bundled skills and `.github/copilot-instructions.md` in client repos.
 - **🔴 Real-Time Live Streaming**: Watch steps execute in real-time over WebSockets with live progress bars, spinners, and log consoles.
 - **🔒 Sensitive Secret Masking**: Passwords, API tokens, and credentials are automatically redacted in DB history and API responses.
@@ -35,18 +37,22 @@ ValiantFlow is a **developer-first Python Workflow Automation & Orchestration Pl
 
 ```
 valiant/
-├── pyproject.toml              # Modern Python packaging & CLI entry points
-├── run.py                      # Root CLI launcher
-├── backend/
-│   ├── valiant/
-│   │   ├── core/               # Base Workflow, runner, models, registry, context
-│   │   ├── db/                 # SQLite persistence & audit models
-│   │   ├── api/                # FastAPI routers (workflows, runs, websockets)
-│   │   └── cli/                # Typer CLI application
-│   └── workflows/              # Workflow definitions (demo, user_management, data_pipeline)
-└── frontend/                   # Modern React + Vite + Tailwind CSS dashboard
-    ├── src/                    # Components (StepTimeline, DynamicForm, RunHistory)
-    └── dist/                   # Production build assets served directly by FastAPI
+├── pyproject.toml              # Python packaging and CLI entry points
+├── src/
+│   └── valiantflow/
+│       ├── core/               # Workflow, runner, context, registry, and config
+│       ├── persistence/        # Environment-partitioned SQLite persistence
+│       ├── scheduling/         # Cron scheduler and webhook dispatch
+│       ├── reporting/          # Polars, comparators, and HTML reports
+│       ├── api/                # FastAPI routes and WebSocket streaming
+│       ├── cli/                # `valiant` / `valiantflow` commands
+│       ├── tools/              # Git, Maven, Docker, browser, and credential helpers
+│       ├── templates/          # Built-in reference workflows
+│       ├── skills/             # Bundled AI agent SKILL.md files
+│       └── web/                # Bundled React production assets
+└── frontend/                   # React 19 + TypeScript dashboard source
+    ├── src/
+    └── dist/
 ```
 
 ---
@@ -122,7 +128,7 @@ valiant skills install
 
 ## 🤖 AI Agent Skills (Windows, macOS & Linux)
 
-ValiantFlow ships standard `SKILL.md` agent skills (`authoring-workflows`, `operating-valiant`, `debugging-and-auditing`, and `devops-and-data-pipelines`) inside the `valiantflow` package so AI coding assistants (Antigravity, GitHub Copilot, Devin, Codex, Claude Code, Cursor, Gemini CLI) immediately know how to author, run, debug, and audit workflows in your repository.
+ValiantFlow ships standard `SKILL.md` agent skills (`authoring-workflows`, `operating-valiant`, `debugging-and-auditing`, `devops-and-data-pipelines`, and `code-review`) inside the `valiantflow` package so AI coding assistants (Antigravity, GitHub Copilot, Devin, Codex, Claude Code, Cursor, Gemini CLI) immediately know how to author, run, debug, review, and audit workflows in your repository.
 
 - **Automatic on init:** `valiant init` installs the bundled skills into `./.agents/skills/` (pass `--no-skills` to skip).
 - **Install or refresh in any existing repo:**
@@ -167,10 +173,17 @@ This sets up the standard project structure:
 my-automations/
 ├── .env                       # Environment variables (VALIANT_ENV, secrets, etc.)
 ├── requirements.txt           # Your dependencies (valiantflow, polars, etc.)
-└── workflows/                 # <-- Put all your custom workflow files here
-    ├── starter_workflow.py    # Created by 'valiant init'
-    ├── order_fulfillment.py   # Created by 'valiant new'
-    └── customer_sync.py
+├── shared/                    # Helpers shared across workflows
+│   ├── __init__.py
+│   └── helpers.py
+├── config/                    # Shared and per-environment configuration
+└── workflows/                 # Custom workflow files and packages
+    ├── starter_workflow.py
+    ├── order_fulfillment.py
+    └── customer_sync/
+        ├── __init__.py
+        ├── workflow.py        # Entrypoint: valiant new customer_sync --style package
+        └── helpers.py
 ```
 
 ### 2. Standard Discovery Convention (`./workflows/`)
@@ -204,7 +217,7 @@ ValiantFlow scans the following locations automatically:
 3. `./src/valiantflow/templates/*.py` (full-stack application standard)
 4. Specific directory or `.py` file provided via `--dir` flag (e.g. `valiant list --dir ./my_flow.py`)
 
-In the Web UI (`http://localhost:8000/`), your custom workflows appear in the catalog. You can toggle **"Hide Default Templates"** to focus purely on your custom automations!
+In the Web UI (`http://localhost:8000/`), custom workflows appear in the catalog. Use **Grid/List** to choose the layout, pin frequently used workflows, and review last-run status. Toggle **"Hide Default Templates"** to focus on custom automations.
 
 ---
 

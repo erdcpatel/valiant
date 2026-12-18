@@ -5,7 +5,7 @@
 ## Documentation
 
 - [Home](https://erdcpatel.github.io/valiant/): Product overview, core capabilities, and 60-second quickstart.
-- [Getting Started](https://erdcpatel.github.io/valiant/getting-started/): Installation, `valiant init`, authoring your first workflow, and `valiant serve`.
+- [Getting Started](https://erdcpatel.github.io/valiant/getting-started/): Installation, `valiant init`, package/shared workflows, authoring your first workflow, catalog views, and `valiant serve`.
 - [Authoring Workflows](https://erdcpatel.github.io/valiant/authoring/): Functional and class-based authoring, `@workflow`/`@step`/`@wf.approval`, `WorkflowContext`, parallel groups, retries, timeouts, conditions, and built-in helpers.
 - [Inputs & Config](https://erdcpatel.github.io/valiant/inputs-and-config/): Dynamic dropdowns (`options_source`, `options_resolver`), cascading inputs (`depends_on`), `advanced=True` sections, and layered per-environment `ConfigStore`.
 - [Operating ValiantFlow](https://erdcpatel.github.io/valiant/operating/): CLI reference (`run`, `list`, `runs`, `logs`, `report`, `new`, `skills`, `upgrade`, `credentials`), environments, schedules, webhooks, OS credentials, artifacts, and human-in-the-loop approvals.
