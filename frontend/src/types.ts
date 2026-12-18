@@ -267,6 +267,7 @@ export interface SharedConfigEntry {
   value: any;
   description?: string;
   updated_at?: string | null;
+  source?: string;
 }
 
 export interface RunArtifactItem {

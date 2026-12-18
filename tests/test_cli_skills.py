@@ -43,6 +43,10 @@ def test_cli_skills_install_and_init(tmp_path):
     res_init = runner.invoke(app, ["init", "--dir", str(proj_dir)])
     assert res_init.exit_code == 0
     assert (proj_dir / "workflows" / "starter_workflow.py").is_file()
+    assert (proj_dir / "config" / "config.common.json").is_file()
+    assert (proj_dir / "config" / "config.dev.json").is_file()
+    assert (proj_dir / "config" / "config.uat.json").is_file()
+    assert (proj_dir / "config" / "config.prod.json").is_file()
     assert (proj_dir / ".env").is_file()
     assert (proj_dir / ".gitignore").is_file()
     gitignore_text = (proj_dir / ".gitignore").read_text(encoding="utf-8")

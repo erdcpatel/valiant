@@ -56,6 +56,37 @@ def test_config_store_crud_and_cascading_options(tmp_path, monkeypatch):
         assert ConfigStore.get("teams") is None
 
 
+def test_layered_per_env_config_precedence(tmp_path, monkeypatch):
+    """Verify common < env < local precedence in ConfigStore and /api/config?env=..."""
+    cfg_dir = tmp_path / "config"
+    local_dir = tmp_path / ".valiant"
+    monkeypatch.delenv("VALIANT_CONFIG_FILE", raising=False)
+    monkeypatch.setenv("VALIANT_CONFIG_DIR", str(cfg_dir))
+    monkeypatch.setenv("VALIANT_LOCAL_CONFIG_DIR", str(local_dir))
+
+    ConfigStore.set("regions", ["us-east-1", "eu-west-1"], scope="common")
+    ConfigStore.set("log_level", "INFO", scope="common")
+    ConfigStore.set("log_level", "DEBUG", env="dev", scope="env")
+    ConfigStore.set("log_level", "WARNING", env="prod", scope="env")
+    ConfigStore.set("local_flag", True, env="dev", scope="local")
+
+    assert ConfigStore.get("regions", env="prod") == ["us-east-1", "eu-west-1"]
+    assert ConfigStore.get("log_level", env="dev") == "DEBUG"
+    assert ConfigStore.get("log_level", env="prod") == "WARNING"
+    assert ConfigStore.get("local_flag", env="dev") is True
+    assert ConfigStore.get("local_flag", env="prod") is None
+
+    with TestClient(app) as client:
+        dev_res = client.get("/api/config?env=dev").json()["data"]
+        assert dev_res["regions"]["source"] == "common"
+        assert dev_res["log_level"]["source"] == "dev"
+        assert dev_res["local_flag"]["source"] == "local"
+
+        prod_res = client.get("/api/config?env=prod").json()["data"]
+        assert prod_res["log_level"]["value"] == "WARNING"
+        assert prod_res["log_level"]["source"] == "prod"
+
+
 def test_dynamic_workflow_input_options_resolver_and_config_source(tmp_path, monkeypatch):
     cfg_file = tmp_path / "config.json"
     monkeypatch.setenv("VALIANT_CONFIG_FILE", str(cfg_file))

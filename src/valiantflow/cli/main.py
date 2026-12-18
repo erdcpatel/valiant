@@ -62,7 +62,7 @@ Because ValiantFlow is installed as a package, use this guide and `.github/skill
 
 ## 2. Dynamic, Cascading & Shared Config Inputs
 - **Searchable Dropdowns**: Set `InputField(name=..., type=InputType.SELECT, searchable=True, options=[...])` (auto-enabled for >8 options).
-- **Shared Cross-Workflow Metadata (`ConfigStore`)**: Store reusable lists or cascading maps in `.valiant/config.json` (via the **Config** modal or `ConfigStore.set(...)`), read them in Python with `ConfigStore.get("regions")`, or bind a dropdown directly via `options_source="regions"`.
+- **Shared Cross-Workflow Metadata (`ConfigStore`)**: Version-controlled layered config in `config/config.common.json` + `config/config.{env}.json` (plus optional `.valiant/config.{env}.json` local overrides). Manage via the **Config** modal or `ConfigStore.get("regions", env=...)`, or bind dropdowns directly via `options_source="regions"`.
 - **Cascading / Dependent Refresh**: Set `depends_on="region"` on a child `InputField` (with `options_source="clusters_by_region"` or `options_resolver="get_clusters"`); changing the parent automatically clears and refreshes the child dropdown.
 - **Dynamic Python Resolver**: Set `options_resolver="method_name"` on `InputField` to call a sync/async workflow method (`def method_name(self, depends_value=None, env="dev", q="")`) returning `[{"value": ..., "label": ...}]`.
 - **Browser Input Memory**: Non-sensitive inputs are remembered per `(env, workflow)` in `localStorage` by default (set `remember=False` to opt out; `password`/`sensitive` fields are never saved).
@@ -703,6 +703,7 @@ class StarterWorkflow(Workflow):
         env_content = """# ValiantFlow Environment Configuration
 VALIANT_ENV=dev
 VALIANT_WORKFLOWS_DIR=./workflows
+VALIANT_CONFIG_DIR=./config
 
 # Set to 1 to completely hide package-shipped built-in template workflows
 # VALIANT_HIDE_DEFAULTS=1
@@ -739,6 +740,41 @@ venv/
 """
         gitignore_file.write_text(gitignore_content, encoding="utf-8")
 
+    # Scaffold version-controlled per-environment config/ directory
+    config_dir = target_root / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    config_templates = {
+        "config.common.json": {
+            "regions": {
+                "value": ["us-east-1", "eu-west-1"],
+                "description": "Shared cloud regions available across all environments",
+            }
+        },
+        "config.dev.json": {
+            "default_log_level": {
+                "value": "DEBUG",
+                "description": "DEV-specific override",
+            }
+        },
+        "config.uat.json": {
+            "default_log_level": {
+                "value": "INFO",
+                "description": "UAT-specific override",
+            }
+        },
+        "config.prod.json": {
+            "default_log_level": {
+                "value": "WARNING",
+                "description": "PROD-specific override",
+            }
+        },
+    }
+    for fname, payload in config_templates.items():
+        cfg_file = config_dir / fname
+        if not cfg_file.exists():
+            import json
+            cfg_file.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
     installed_skills: List[Path] = []
     skills_dir = target_root / ".agents" / "skills"
     github_skills_dir = target_root / ".github" / "skills"
@@ -760,6 +796,7 @@ venv/
     console.print(Panel(
         f"[bold green]✓ ValiantFlow project initialized successfully![/]\n\n"
         f"  Workflows folder:  [cyan]{workflows_dir}[/]\n"
+        f"  Config folder:     [cyan]{config_dir}[/] (common, dev, uat, prod)\n"
         f"  Starter workflow:  [cyan]{starter_file}[/]\n"
         f"{skills_line}\n"
         f"[bold white]Next Steps:[reset]\n"
