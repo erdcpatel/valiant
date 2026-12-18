@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { WorkflowSchema, WorkflowRun } from '../../types';
 import { DynamicInputForm } from './DynamicInputForm';
 import { WorkflowDAG } from './WorkflowDAG';
 import { AccessibleModal } from '../../shared/components/AccessibleModal';
+import {
+  CatalogViewMode,
+  buildLastRunMap,
+  formatRelativeTime,
+  sortWorkflowsWithPins,
+} from './workflowCatalogUtils';
 import {
   Layers,
   Play,
@@ -15,6 +21,13 @@ import {
   SlidersHorizontal,
   Eye,
   EyeOff,
+  LayoutGrid,
+  List,
+  Star,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  CalendarClock,
 } from 'lucide-react';
 
 interface WorkflowsPageProps {
@@ -57,6 +70,39 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
   const setShowDefaults = (val: boolean) => setShowDefaultsOverride(val);
   const [isTagsExpanded, setIsTagsExpanded] = useState(false);
 
+  const [viewModeOverride, setViewModeOverride] = useState<CatalogViewMode | null>(() => {
+    try {
+      const saved = localStorage.getItem('valiant_wf_view_mode');
+      return saved === 'grid' || saved === 'list' ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('valiant_pinned_workflows');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const togglePin = (wfId: string) => {
+    setPinnedIds((prev) => {
+      const next = prev.includes(wfId) ? prev.filter((id) => id !== wfId) : [...prev, wfId];
+      try {
+        localStorage.setItem('valiant_pinned_workflows', JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  const lastRunMap = useMemo(() => buildLastRunMap(recentRuns), [recentRuns]);
+
   const workflowList = Object.values(workflows);
   const defaultCount = workflowList.filter((w) => w.is_default).length;
 
@@ -68,16 +114,29 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
   // Base workflows list taking template visibility into account
   const visibleWorkflows = workflowList.filter((wf) => showDefaults || !wf.is_default);
 
-  // Filter workflows by search and selected tag
-  const filteredWorkflows = visibleWorkflows.filter((wf) => {
-    const q = search.toLowerCase();
-    const matchesSearch =
-      (wf.name || '').toLowerCase().includes(q) ||
-      (wf.description || '').toLowerCase().includes(q) ||
-      (wf.id || '').toLowerCase().includes(q);
-    const matchesTag = !selectedTag || wf.tags?.includes(selectedTag);
-    return matchesSearch && matchesTag;
-  });
+  // Filter workflows by search and selected tag, then place pinned workflows first
+  const filteredWorkflows = useMemo(() => {
+    const matching = visibleWorkflows.filter((wf) => {
+      const q = search.toLowerCase();
+      const matchesSearch =
+        (wf.name || '').toLowerCase().includes(q) ||
+        (wf.description || '').toLowerCase().includes(q) ||
+        (wf.id || '').toLowerCase().includes(q);
+      const matchesTag = !selectedTag || wf.tags?.includes(selectedTag);
+      return matchesSearch && matchesTag;
+    });
+    return sortWorkflowsWithPins(matching, pinnedIds);
+  }, [visibleWorkflows, search, selectedTag, pinnedIds]);
+
+  const viewMode: CatalogViewMode = viewModeOverride ?? (visibleWorkflows.length > 9 ? 'list' : 'grid');
+  const handleSelectViewMode = (mode: CatalogViewMode) => {
+    setViewModeOverride(mode);
+    try {
+      localStorage.setItem('valiant_wf_view_mode', mode);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   // Only derive tags from active visible workflows (hidden templates hide their tags too!)
   const allTags = Array.from(new Set(visibleWorkflows.flatMap((w) => w.tags || []))).sort();
@@ -175,6 +234,38 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
             </button>
           )}
 
+          {/* Grid / List View Switcher */}
+          <div className="inline-flex items-center rounded-xl bg-slate-900 border border-slate-800 p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelectViewMode('grid')}
+              aria-label="Grid view"
+              title="Compact Grid View"
+              className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                viewMode === 'grid'
+                  ? 'bg-sky-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>Grid</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectViewMode('list')}
+              aria-label="List view"
+              title="Compact Table List View"
+              className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                viewMode === 'list'
+                  ? 'bg-sky-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              <span>List</span>
+            </button>
+          </div>
+
           {allTags.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -215,103 +306,278 @@ export const WorkflowsPage: React.FC<WorkflowsPageProps> = ({
         </div>
       </div>
 
-      {/* Workflow Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredWorkflows.map((wf) => (
-          <div
-            key={wf.id}
-            className="group relative flex flex-col justify-between p-6 rounded-2xl bg-slate-900/60 hover:bg-slate-900/90 border border-slate-800/80 hover:border-sky-500/40 transition-all duration-200 hover:shadow-xl hover:shadow-sky-500/5"
-          >
-            <div>
-              <div className="flex items-start justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className="p-2 rounded-lg bg-sky-500/10 text-sky-400">
-                    <Layers className="h-4 w-4" />
+      {/* Workflow Catalog: Compact List View or Compact Grid View */}
+      {viewMode === 'list' ? (
+        <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900/50">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-800 bg-slate-900/80 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <th className="py-3 pl-4 pr-2 w-8">
+                  <span className="sr-only">Pin</span>
+                </th>
+                <th className="py-3 px-3">Workflow</th>
+                <th className="py-3 px-3 whitespace-nowrap">Last Run</th>
+                <th className="py-3 px-3 whitespace-nowrap">Steps</th>
+                <th className="py-3 px-3">Tags</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70">
+              {filteredWorkflows.map((wf) => {
+                const isPinned = pinnedIds.includes(wf.id);
+                const lastRun = lastRunMap[wf.id];
+                return (
+                  <tr
+                    key={wf.id}
+                    className={`hover:bg-slate-800/35 transition-colors ${
+                      isPinned ? 'bg-amber-500/[0.03]' : ''
+                    }`}
+                  >
+                    <td className="py-2.5 pl-4 pr-2">
+                      <button
+                        type="button"
+                        onClick={() => togglePin(wf.id)}
+                        aria-label={isPinned ? `Unpin ${wf.name}` : `Pin ${wf.name}`}
+                        title={isPinned ? 'Unpin workflow' : 'Pin workflow to top'}
+                        className={`p-1 rounded-md transition-colors ${
+                          isPinned
+                            ? 'text-amber-400 hover:text-amber-300'
+                            : 'text-slate-600 hover:text-amber-400'
+                        }`}
+                      >
+                        <Star className={`h-3.5 w-3.5 ${isPinned ? 'fill-amber-400' : ''}`} />
+                      </button>
+                    </td>
+                    <td className="py-2.5 px-3 max-w-md">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-slate-100 text-sm truncate">
+                          {wf.name}
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                          {wf.id}
+                        </span>
+                        {wf.is_default && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-mono text-amber-300 bg-amber-500/10 border border-amber-500/20 shrink-0">
+                            Template
+                          </span>
+                        )}
+                      </div>
+                      {wf.description && (
+                        <p className="text-[11px] text-slate-400 truncate mt-0.5" title={wf.description}>
+                          {wf.description}
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      {lastRun ? (
+                        <span
+                          className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                            lastRun.status === 'completed' && lastRun.success
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                              : lastRun.status === 'failed' || !lastRun.success
+                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                              : 'bg-sky-500/10 text-sky-400 border-sky-500/20'
+                          }`}
+                        >
+                          {lastRun.status === 'completed' && lastRun.success ? (
+                            <CheckCircle2 className="h-3 w-3" />
+                          ) : lastRun.status === 'failed' || !lastRun.success ? (
+                            <XCircle className="h-3 w-3" />
+                          ) : (
+                            <Clock className="h-3 w-3" />
+                          )}
+                          <span>{formatRelativeTime(lastRun.started_at)}</span>
+                        </span>
+                      ) : (
+                        <span className="text-slate-500">Never</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-slate-300 whitespace-nowrap">
+                      {wf.step_count} {wf.step_count === 1 ? 'Step' : 'Steps'}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="flex flex-wrap gap-1">
+                        {(wf.tags || []).slice(0, 2).map((t) => (
+                          <span
+                            key={t}
+                            className="px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-400 text-[10px] border border-slate-700/60"
+                          >
+                            #{t}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedWorkflow(wf);
+                            setModalTab('dag');
+                          }}
+                          className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 hover:text-white border border-slate-700/80 transition-colors"
+                          title="Inspect DAG topology"
+                        >
+                          <Network className="h-3 w-3 text-sky-400" />
+                          <span>DAG</span>
+                        </button>
+                        {onScheduleWorkflow && (
+                          <button
+                            type="button"
+                            onClick={() => onScheduleWorkflow(wf.id, {})}
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-medium text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 transition-colors"
+                            title="Schedule this workflow"
+                          >
+                            <CalendarClock className="h-3 w-3" />
+                            <span>Schedule</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedWorkflow(wf);
+                            setModalTab('inputs');
+                          }}
+                          className="inline-flex items-center space-x-1 px-3 py-1 rounded-lg text-[11px] font-semibold text-white bg-sky-600 hover:bg-sky-500 transition-colors"
+                        >
+                          <Play className="h-3 w-3 fill-white" />
+                          <span>Run</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {filteredWorkflows.map((wf) => {
+            const isPinned = pinnedIds.includes(wf.id);
+            const lastRun = lastRunMap[wf.id];
+            return (
+              <div
+                key={wf.id}
+                className={`group relative flex flex-col justify-between p-4 rounded-2xl bg-slate-900/60 hover:bg-slate-900/90 border transition-all duration-200 hover:shadow-xl hover:shadow-sky-500/5 ${
+                  isPinned
+                    ? 'border-amber-500/35 hover:border-amber-400/50'
+                    : 'border-slate-800/80 hover:border-sky-500/40'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center space-x-1.5 min-w-0">
+                      <div className="p-1.5 rounded-lg bg-sky-500/10 text-sky-400 shrink-0">
+                        <Layers className="h-3.5 w-3.5" />
+                      </div>
+                      <span className="text-[11px] font-mono font-semibold text-slate-500 truncate">
+                        v{wf.version}
+                      </span>
+                      {wf.is_default && (
+                        <span
+                          className="px-1.5 py-0.5 rounded-full text-[9px] font-mono text-amber-300 bg-amber-500/10 border border-amber-500/20 shrink-0"
+                          title="Built-in default template"
+                        >
+                          Template
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center space-x-1.5 shrink-0">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono text-slate-400 bg-slate-800/80 border border-slate-700/60 whitespace-nowrap">
+                        {wf.step_count} {wf.step_count === 1 ? 'Step' : 'Steps'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => togglePin(wf.id)}
+                        aria-label={isPinned ? `Unpin ${wf.name}` : `Pin ${wf.name}`}
+                        title={isPinned ? 'Unpin workflow' : 'Pin workflow to top'}
+                        className={`p-1 rounded-md transition-colors ${
+                          isPinned
+                            ? 'text-amber-400 hover:text-amber-300'
+                            : 'text-slate-600 hover:text-amber-400'
+                        }`}
+                      >
+                        <Star className={`h-3.5 w-3.5 ${isPinned ? 'fill-amber-400' : ''}`} />
+                      </button>
+                    </div>
                   </div>
-                  <span className="text-xs font-mono font-semibold text-slate-500">v{wf.version}</span>
-                </div>
-                <div className="flex items-center space-x-1.5">
-                  {wf.is_default && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono text-amber-300 bg-amber-500/10 border border-amber-500/20" title="Built-in default template">
-                      Template
-                    </span>
-                  )}
-                  {Object.keys(wf.profiles || {}).length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono text-indigo-300 bg-indigo-500/10 border border-indigo-500/20">
-                      ⚡ {Object.keys(wf.profiles || {}).length} Profiles
-                    </span>
-                  )}
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono text-slate-400 bg-slate-800/80 border border-slate-700/60">
-                    {wf.step_count} {wf.step_count === 1 ? 'Step' : 'Steps'}
-                  </span>
-                </div>
-              </div>
 
-              <h3 className="text-lg font-bold text-slate-100 group-hover:text-sky-300 transition-colors mt-3">
-                {wf.name}
-              </h3>
-              <p className="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">
-                {wf.description}
-              </p>
+                  <h3 className="text-base font-bold text-slate-100 group-hover:text-sky-300 transition-colors mt-2.5 truncate" title={wf.name}>
+                    {wf.name}
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed min-h-[2.25rem]">
+                    {wf.description}
+                  </p>
 
-              {/* Steps preview pills */}
-              <div className="mt-4 space-y-1">
-                <p className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">
-                  Pipeline Steps
-                </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {wf.steps?.slice(0, 4).map((s, idx) => (
-                    <span
-                      key={s.name}
-                      className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950/70 border border-slate-800 text-slate-300"
+                  <div className="mt-3 flex items-center justify-between gap-2 text-[11px]">
+                    {lastRun ? (
+                      <span
+                        className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full border ${
+                          lastRun.status === 'completed' && lastRun.success
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : lastRun.status === 'failed' || !lastRun.success
+                            ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                            : 'bg-sky-500/10 text-sky-400 border-sky-500/20'
+                        }`}
+                      >
+                        {lastRun.status === 'completed' && lastRun.success ? (
+                          <CheckCircle2 className="h-3 w-3" />
+                        ) : lastRun.status === 'failed' || !lastRun.success ? (
+                          <XCircle className="h-3 w-3" />
+                        ) : (
+                          <Clock className="h-3 w-3" />
+                        )}
+                        <span>{formatRelativeTime(lastRun.started_at)}</span>
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">No runs yet</span>
+                    )}
+                    {Object.keys(wf.profiles || {}).length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 whitespace-nowrap">
+                        ⚡ {Object.keys(wf.profiles || {}).length} Profiles
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-4 pt-3 border-t border-slate-800/60 flex items-center justify-between gap-2">
+                  <div className="flex items-center space-x-1 text-[11px] text-slate-500 truncate">
+                    <Tag className="h-3 w-3 flex-shrink-0" />
+                    <span className="truncate">{wf.tags?.slice(0, 2).join(', ') || 'general'}</span>
+                  </div>
+
+                  <div className="flex items-center space-x-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedWorkflow(wf);
+                        setModalTab('dag');
+                      }}
+                      className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 hover:text-white border border-slate-700/80 transition-colors whitespace-nowrap"
+                      title="Inspect validation rules and pipeline topology without running"
                     >
-                      {idx + 1}. {s.name}
-                    </span>
-                  ))}
-                  {wf.steps && wf.steps.length > 4 && (
-                    <span className="text-[10px] px-1.5 py-0.5 text-slate-500">
-                      +{wf.steps.length - 4} more
-                    </span>
-                  )}
+                      <Network className="h-3 w-3 text-sky-400" />
+                      <span>DAG</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setSelectedWorkflow(wf);
+                        setModalTab('inputs');
+                      }}
+                      className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/20 transition-all active:scale-95 whitespace-nowrap"
+                    >
+                      <Play className="h-3 w-3 fill-white" />
+                      <span>Run</span>
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-slate-800/60 flex items-center justify-between gap-2">
-              <div className="flex items-center space-x-1.5 text-xs text-slate-500 truncate">
-                <Tag className="h-3 w-3 flex-shrink-0" />
-                <span className="truncate">{wf.tags?.slice(0, 2).join(', ') || 'general'}</span>
-              </div>
-
-              <div className="flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedWorkflow(wf);
-                    setModalTab('dag');
-                  }}
-                  className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 hover:text-white border border-slate-700/80 transition-colors whitespace-nowrap shrink-0"
-                  title="Inspect validation rules and pipeline topology without running"
-                >
-                  <Network className="h-3.5 w-3.5 text-sky-400" />
-                  <span>Review DAG</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setSelectedWorkflow(wf);
-                    setModalTab('inputs');
-                  }}
-                  className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 shadow-md shadow-sky-600/20 transition-all active:scale-95 whitespace-nowrap shrink-0"
-                >
-                  <Play className="h-3.5 w-3.5 fill-white" />
-                  <span>Run</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {filteredWorkflows.length === 0 && (
         <div className="p-12 text-center rounded-2xl bg-slate-900/40 border border-slate-800/80 space-y-3">
