@@ -63,13 +63,21 @@ class ConfigStore:
         configured = os.environ.get("VALIANT_CONFIG_DIR", "").strip()
         return Path(configured) if configured else Path(DEFAULT_CONFIG_DIR)
 
+    @staticmethod
+    def _local_dir() -> Path:
+        configured = os.environ.get("VALIANT_LOCAL_CONFIG_DIR", "").strip()
+        if configured:
+            return Path(configured)
+        from .environments import get_valiant_home
+        return get_valiant_home() / "config"
+
     @classmethod
     def _layer_paths(cls, env: str) -> List[tuple[str, Path]]:
         legacy = cls._legacy_file_override()
         if legacy is not None:
             return [(env, legacy)]
         cfg_dir = cls._config_dir()
-        local_dir = Path(os.environ.get("VALIANT_LOCAL_CONFIG_DIR", DEFAULT_LOCAL_CONFIG_DIR))
+        local_dir = cls._local_dir()
         return [
             ("common", cfg_dir / "config.common.json"),
             (env, cfg_dir / f"config.{env}.json"),
@@ -82,7 +90,7 @@ class ConfigStore:
         if legacy is not None:
             return legacy
         cfg_dir = cls._config_dir()
-        local_dir = Path(os.environ.get("VALIANT_LOCAL_CONFIG_DIR", DEFAULT_LOCAL_CONFIG_DIR))
+        local_dir = cls._local_dir()
         if scope == "common":
             return cfg_dir / "config.common.json"
         if scope == "local":

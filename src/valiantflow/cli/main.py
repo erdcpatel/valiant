@@ -705,6 +705,10 @@ VALIANT_ENV=dev
 VALIANT_WORKFLOWS_DIR=./workflows
 VALIANT_CONFIG_DIR=./config
 
+# Base runtime home directory for SQLite DBs, logs, artifacts, and credentials (default: .valiant)
+# VALIANT_HOME=.valiant
+# VALIANT_DATA_DIR=.valiant
+
 # Set to 1 to completely hide package-shipped built-in template workflows
 # VALIANT_HIDE_DEFAULTS=1
 

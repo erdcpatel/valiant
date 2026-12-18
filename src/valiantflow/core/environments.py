@@ -4,6 +4,7 @@ Allows configuring allowed environments (DEV / UAT / PROD) and isolating
 database storage per environment.
 """
 import os
+from pathlib import Path
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
 
@@ -94,3 +95,9 @@ def normalize_environment(env: Optional[str]) -> str:
     if env in allowed or env == "test":
         return env
     return get_default_environment()
+
+
+def get_valiant_home() -> Path:
+    """Return the base runtime directory (``VALIANT_HOME``, defaulting to ``.valiant``)."""
+    configured = os.environ.get("VALIANT_HOME", "").strip()
+    return Path(configured) if configured else Path(".valiant")

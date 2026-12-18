@@ -233,15 +233,18 @@ def test_sqlite_wal_mode_and_concurrency_settings():
 
 def test_path_traversal_sanitization_for_logs_and_tabular():
     """Verify log and tabular artifact paths neutralize directory traversal segments."""
+    import os
     from pathlib import Path
     from valiantflow.core.logging import RunLogManager, LOGS_BASE_DIR
     from valiantflow.reporting.tabular import get_tabular_artifact_path, ARTIFACT_BASE_DIR
 
+    expected_log_base = Path(os.environ.get("VALIANT_LOGS_DIR") or LOGS_BASE_DIR).resolve()
     log_path = RunLogManager.get_path("../../etc/passwd", env="../prod")
-    assert log_path.resolve().is_relative_to(Path(LOGS_BASE_DIR).resolve())
+    assert log_path.resolve().is_relative_to(expected_log_base)
 
+    expected_art_base = Path(os.environ.get("VALIANT_ARTIFACT_DIR") or ARTIFACT_BASE_DIR).resolve()
     art_path = get_tabular_artifact_path("../prod", "../../evil", "../step")
-    assert art_path.resolve().is_relative_to(Path(ARTIFACT_BASE_DIR).resolve())
+    assert art_path.resolve().is_relative_to(expected_art_base)
 
 
 def test_prod_guardrail_enforces_auth_and_confirmation():
@@ -274,6 +277,41 @@ def test_prod_guardrail_enforces_auth_and_confirmation():
         json={"workflow_name": "demo", "environment": "prod", "confirm_prod": False},
     )
     assert res_no_confirm.status_code == 400
+
+
+def test_valiant_home_defaults_db_to_dot_valiant_and_supports_override(tmp_path, monkeypatch):
+    """Verify DB defaults to .valiant/valiant_{env}.db and VALIANT_HOME redirects runtime paths."""
+    from pathlib import Path
+    from valiantflow.core.config_store import ConfigStore
+    from valiantflow.core.logging import get_log_path
+    from valiantflow.persistence.database import get_db_path
+    from valiantflow.reporting.tabular import _get_artifact_path
+    from valiantflow.tools.credentials import CredentialHelper
+
+    monkeypatch.delenv("VALIANT_DATA_DIR", raising=False)
+    monkeypatch.delenv("VALIANT_HOME", raising=False)
+    monkeypatch.delenv("VALIANT_LOGS_DIR", raising=False)
+    monkeypatch.delenv("VALIANT_ARTIFACT_DIR", raising=False)
+    monkeypatch.delenv("VALIANT_CREDENTIALS_INDEX", raising=False)
+    monkeypatch.delenv("VALIANT_LOCAL_CONFIG_DIR", raising=False)
+
+    assert Path(get_db_path("dev")).as_posix() == ".valiant/valiant_dev.db"
+
+    custom_home = tmp_path / "custom_valiant_home"
+    monkeypatch.setenv("VALIANT_HOME", str(custom_home))
+
+    assert Path(get_db_path("uat")).resolve() == (custom_home / "valiant_uat.db").resolve()
+    assert get_log_path("run_1", "dev").resolve() == (custom_home / "logs" / "dev" / "run_1.log").resolve()
+    assert _get_artifact_path("dev", "run_1", "step_a").resolve() == (
+        custom_home / "artifacts" / "dev" / "run_1" / "step_a.parquet"
+    ).resolve()
+    assert CredentialHelper._index_path().resolve() == (custom_home / "credentials.json").resolve()
+    assert ConfigStore._local_dir().resolve() == (custom_home / "config").resolve()
+
+    # VALIANT_DATA_DIR still takes precedence for DB directory
+    explicit_db_dir = tmp_path / "explicit_db"
+    monkeypatch.setenv("VALIANT_DATA_DIR", str(explicit_db_dir))
+    assert Path(get_db_path("prod")).resolve() == (explicit_db_dir / "valiant_prod.db").resolve()
 
 
 def test_generate_run_id_human_readable_local_time():

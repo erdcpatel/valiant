@@ -18,6 +18,7 @@ from ..core.models import WorkflowResult
 from ..core.environments import (
     get_allowed_environment_ids,
     get_default_environment,
+    get_valiant_home,
     normalize_environment
 )
 
@@ -40,8 +41,9 @@ def _mask_inputs(inputs: Optional[Dict[str, Any]]) -> Dict[str, Any]:
 def get_db_path(env: str = "dev") -> str:
     """Return file path for the environment's isolated SQLite database."""
     env = normalize_environment(env)
-    data_dir = os.getenv("VALIANT_DATA_DIR", str(Path.cwd()))
-    return os.path.join(data_dir, f"valiant_{env}.db")
+    configured_dir = os.getenv("VALIANT_DATA_DIR", "").strip()
+    data_dir = Path(configured_dir) if configured_dir else get_valiant_home()
+    return str(data_dir / f"valiant_{env}.db")
 
 
 def get_engine(env: str = "dev") -> Engine:
@@ -49,7 +51,9 @@ def get_engine(env: str = "dev") -> Engine:
     env = normalize_environment(env)
     with _ENGINE_LOCK:
         if env not in _ENGINES:
-            db_path = Path(get_db_path(env)).resolve().as_posix()
+            db_file = Path(get_db_path(env)).resolve()
+            db_file.parent.mkdir(parents=True, exist_ok=True)
+            db_path = db_file.as_posix()
             url = f"sqlite:///{db_path}"
             eng = create_engine(
                 url,

@@ -18,7 +18,7 @@ import asyncio
 from ...core.registry import registry
 from ...core.runner import WorkflowRunner, _ACTIVE_RUNNERS, generate_run_id
 from ...core.models import RunEvent, StepResult, StepStatus, WorkflowResult, WorkflowStatus
-from ...core.environments import normalize_environment, DEFAULT_ENV_DEFINITIONS
+from ...core.environments import normalize_environment, DEFAULT_ENV_DEFINITIONS, get_valiant_home
 from ...reporting.comparator import compare_runs_data
 from ...persistence.database import (
     save_run_result,
@@ -872,7 +872,13 @@ def _safe_artifact_segment(value: str, fallback: str) -> str:
 
 
 def _resolve_run_artifacts_dir(env: str, run_id: str) -> Path:
-    base = Path(os.environ.get("VALIANT_ARTIFACT_DIR", ".valiant/artifacts"))
+    configured_dir = os.environ.get("VALIANT_ARTIFACT_DIR", "").strip()
+    if configured_dir:
+        base = Path(configured_dir)
+    elif os.environ.get("VALIANT_HOME", "").strip():
+        base = get_valiant_home() / "artifacts"
+    else:
+        base = Path(".valiant/artifacts")
     env_seg = _safe_artifact_segment(env.lower(), "dev")
     run_seg = _safe_artifact_segment(run_id, "run_default")
     return (base / env_seg / run_seg).resolve()

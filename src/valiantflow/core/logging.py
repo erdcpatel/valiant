@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from typing import Optional, Dict, Any
 import json
 
+from .environments import get_valiant_home
+
 LOGS_BASE_DIR = os.environ.get("VALIANT_LOGS_DIR", ".valiant/logs")
 _LOG_LOCKS: Dict[str, threading.Lock] = {}
 _GLOBAL_LOCK = threading.Lock()
@@ -33,7 +35,13 @@ def _get_lock(run_id: str) -> threading.Lock:
 
 def get_log_path(run_id: str, env: str = "dev") -> Path:
     """Return the resolved Path for a run's .log file, confined to LOGS_BASE_DIR."""
-    base_dir = Path(LOGS_BASE_DIR).resolve()
+    configured_logs = os.environ.get("VALIANT_LOGS_DIR", "").strip()
+    if configured_logs:
+        base_dir = Path(configured_logs).resolve()
+    elif os.environ.get("VALIANT_HOME", "").strip():
+        base_dir = (get_valiant_home() / "logs").resolve()
+    else:
+        base_dir = Path(LOGS_BASE_DIR).resolve()
     env_clean = _sanitize_segment((env or "dev").lower(), fallback="dev")
     run_clean = _sanitize_segment(run_id, fallback="unknown_run")
     folder = (base_dir / env_clean).resolve()
