@@ -104,6 +104,11 @@ export function App() {
     params.set('tab', tab);
     if (tab !== 'live') params.delete('run_id');
     window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
+    if (tab === 'history' || tab === 'workflows') {
+      getRuns(50, undefined, undefined, activeEnvironment)
+        .then(setRecentRuns)
+        .catch(() => {});
+    }
   };
 
   const activeEnvRef = React.useRef(activeEnvironment);
@@ -425,6 +430,17 @@ export function App() {
                 workflows={workflows}
                 activeEnvironment={activeEnvironment}
                 onViewRunDetail={(runId) => handleOpenComparator(runId)}
+                onRunTriggered={(runId) => {
+                  setActiveRunId(runId);
+                  setCurrentTab('live');
+                  const params = new URLSearchParams(window.location.search);
+                  params.set('tab', 'live');
+                  params.set('run_id', runId);
+                  window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
+                  getRuns(50, undefined, undefined, activeEnvironment)
+                    .then(setRecentRuns)
+                    .catch(() => {});
+                }}
               />
             )}
           </ErrorBoundary>

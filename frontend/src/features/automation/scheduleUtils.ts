@@ -85,6 +85,64 @@ export function suggestScheduleName(workflowName: string, mode: CadenceMode): st
 }
 
 /**
+ * Reverse-parse a stored 5-field UTC cron expression back into SimpleCadenceConfig
+ * for Edit Schedule mode. Falls back cleanly to `custom` for complex expressions.
+ */
+export function parseCronToSimpleCadence(
+  cron: string,
+  utcOffsetMinutes: number = new Date().getTimezoneOffset()
+): SimpleCadenceConfig {
+  const trimmed = (cron || '').trim();
+  const base: SimpleCadenceConfig = {
+    mode: 'custom',
+    timeHHMM: '09:00',
+    intervalCron: '*/15 * * * *',
+    weekdays: [1, 2, 3, 4, 5],
+    customCron: trimmed || '0 9 * * *',
+  };
+
+  if (INTERVAL_PRESETS.some((p) => p.cron === trimmed)) {
+    return { ...base, mode: 'interval', intervalCron: trimmed };
+  }
+
+  const parts = trimmed.split(/\s+/);
+  if (parts.length !== 5) return base;
+  const [minStr, hourStr, dom, mon, dow] = parts;
+  if (dom !== '*' || mon !== '*') return base;
+  if (!/^\d+$/.test(minStr) || !/^\d+$/.test(hourStr)) return base;
+
+  const utcM = Number.parseInt(minStr, 10);
+  const utcH = Number.parseInt(hourStr, 10);
+  if (utcM < 0 || utcM > 59 || utcH < 0 || utcH > 23) return base;
+
+  const totalUtcMinutes = utcH * 60 + utcM;
+  const shiftedMinutes = totalUtcMinutes - utcOffsetMinutes;
+  const localDayShift = Math.floor(shiftedMinutes / 1440);
+  const localMinutes = ((shiftedMinutes % 1440) + 1440) % 1440;
+  const localH = Math.floor(localMinutes / 60);
+  const localM = localMinutes % 60;
+  const timeHHMM = `${String(localH).padStart(2, '0')}:${String(localM).padStart(2, '0')}`;
+
+  if (dow === '*') {
+    return { ...base, mode: 'daily', timeHHMM };
+  }
+
+  if (/^[0-7](,[0-7])*$/.test(dow)) {
+    const weekdays = Array.from(
+      new Set(
+        dow
+          .split(',')
+          .map((token) => Number.parseInt(token, 10) % 7)
+          .map((d) => (((d + localDayShift) % 7) + 7) % 7)
+      )
+    ).sort((a, b) => a - b);
+    return { ...base, mode: 'weekly', timeHHMM, weekdays };
+  }
+
+  return base;
+}
+
+/**
  * Strip masked placeholder secrets ("********") when pre-filling a schedule from a past run
  * so literal mask strings are never persisted into a schedule's inputs.
  */

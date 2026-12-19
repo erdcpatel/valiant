@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { AccessibleModal } from '../../shared/components/AccessibleModal';
 import { DynamicInputForm } from '../workflows/DynamicInputForm';
-import { createSchedule, validateCron } from '../../api';
+import { createSchedule, updateSchedule, validateCron } from '../../api';
 import { ScheduleConfig, WorkflowSchema } from '../../types';
 import {
   CadenceMode,
@@ -17,6 +17,7 @@ import {
   WEEKDAY_OPTIONS,
   buildCronFromSimpleCadence,
   buildScheduleInitialInputs,
+  parseCronToSimpleCadence,
   sanitizeInputsForSchedule,
   suggestScheduleName,
 } from './scheduleUtils';
@@ -29,14 +30,16 @@ interface ScheduleModalProps {
   initialWorkflowName?: string;
   initialInputs?: Record<string, any>;
   initialName?: string;
+  editingSchedule?: ScheduleConfig | null;
   onCreated?: (schedule: ScheduleConfig) => void;
+  onUpdated?: (schedule: ScheduleConfig) => void;
 }
 
 export const ScheduleModal: React.FC<ScheduleModalProps> = (props) => {
   if (!props.isOpen) return null;
   return (
     <ScheduleModalContent
-      key={`${props.initialWorkflowName || 'default'}:${props.activeEnvironment}`}
+      key={`${props.editingSchedule?.id || props.initialWorkflowName || 'default'}:${props.activeEnvironment}`}
       {...props}
     />
   );
@@ -50,8 +53,11 @@ const ScheduleModalContent: React.FC<ScheduleModalProps> = ({
   initialWorkflowName,
   initialInputs,
   initialName,
+  editingSchedule,
   onCreated,
+  onUpdated,
 }) => {
+  const isEditing = Boolean(editingSchedule);
   const allWorkflows = useMemo(() => Object.values(workflows), [workflows]);
   const hasCustomWorkflows = useMemo(
     () => allWorkflows.some((w) => !w.is_default),
@@ -59,23 +65,46 @@ const ScheduleModalContent: React.FC<ScheduleModalProps> = ({
   );
 
   const initialContext = useMemo(() => {
-    const requestedWf = initialWorkflowName ? workflows[initialWorkflowName] : undefined;
+    const requestedWfId = editingSchedule?.workflow_name || initialWorkflowName;
+    const requestedWf = requestedWfId ? workflows[requestedWfId] : undefined;
     const shouldShowTemplates = Boolean(requestedWf?.is_default) || !hasCustomWorkflows;
     const candidateList = shouldShowTemplates
       ? allWorkflows
       : allWorkflows.filter((w) => !w.is_default);
     const chosenWf = requestedWf || candidateList[0] || allWorkflows[0];
-    const chosenId = chosenWf?.id || '';
-    const { cleanedInputs, strippedKeys } = sanitizeInputsForSchedule(initialInputs, chosenWf);
+    const chosenId = chosenWf?.id || requestedWfId || '';
+    const sourceInputs = editingSchedule ? editingSchedule.inputs : initialInputs;
+    const { cleanedInputs, strippedKeys } = sanitizeInputsForSchedule(sourceInputs, chosenWf);
     const merged = buildScheduleInitialInputs(chosenWf, cleanedInputs);
+    const cadence = editingSchedule
+      ? parseCronToSimpleCadence(editingSchedule.cron_expression)
+      : {
+          mode: 'daily' as CadenceMode,
+          timeHHMM: '09:00',
+          intervalCron: '*/15 * * * *',
+          weekdays: [1, 2, 3, 4, 5],
+          customCron: '0 9 * * *',
+        };
     return {
       shouldShowTemplates,
       chosenId,
-      autoName: initialName || suggestScheduleName(chosenWf?.name || chosenId, 'daily'),
+      autoName:
+        editingSchedule?.name ||
+        initialName ||
+        suggestScheduleName(chosenWf?.name || chosenId, 'daily'),
       strippedKeys,
       merged,
+      cadence,
     };
-  }, [allWorkflows, hasCustomWorkflows, initialInputs, initialName, initialWorkflowName, workflows]);
+  }, [
+    allWorkflows,
+    editingSchedule,
+    hasCustomWorkflows,
+    initialInputs,
+    initialName,
+    initialWorkflowName,
+    workflows,
+  ]);
 
   const [showTemplates, setShowTemplates] = useState<boolean>(initialContext.shouldShowTemplates);
   const visibleWorkflows = useMemo(() => {
@@ -85,14 +114,16 @@ const ScheduleModalContent: React.FC<ScheduleModalProps> = ({
 
   const [schedWorkflow, setSchedWorkflow] = useState<string>(initialContext.chosenId);
   const [schedName, setSchedName] = useState<string>(initialContext.autoName);
-  const [nameEditedManually, setNameEditedManually] = useState<boolean>(Boolean(initialName));
+  const [nameEditedManually, setNameEditedManually] = useState<boolean>(
+    Boolean(editingSchedule || initialName)
+  );
 
   // Cadence builder state
-  const [cadenceMode, setCadenceMode] = useState<CadenceMode>('daily');
-  const [timeHHMM, setTimeHHMM] = useState<string>('09:00');
-  const [intervalCron, setIntervalCron] = useState<string>('*/15 * * * *');
-  const [weekdays, setWeekdays] = useState<number[]>([1, 2, 3, 4, 5]);
-  const [customCron, setCustomCron] = useState<string>('0 9 * * *');
+  const [cadenceMode, setCadenceMode] = useState<CadenceMode>(initialContext.cadence.mode);
+  const [timeHHMM, setTimeHHMM] = useState<string>(initialContext.cadence.timeHHMM);
+  const [intervalCron, setIntervalCron] = useState<string>(initialContext.cadence.intervalCron);
+  const [weekdays, setWeekdays] = useState<number[]>(initialContext.cadence.weekdays);
+  const [customCron, setCustomCron] = useState<string>(initialContext.cadence.customCron);
 
   // Inputs state (DynamicInputForm + synced Raw JSON toggle)
   const [formValues, setFormValues] = useState<Record<string, any>>(initialContext.merged);
@@ -242,23 +273,38 @@ const ScheduleModalContent: React.FC<ScheduleModalProps> = ({
 
     setSubmitting(true);
     try {
-      const created = await createSchedule({
-        name: schedName.trim(),
-        workflow_name: schedWorkflow,
-        cron_expression: effectiveCron,
-        inputs: finalInputs,
-      });
-      onCreated?.(created);
+      if (editingSchedule) {
+        const updated = await updateSchedule(editingSchedule.id, {
+          name: schedName.trim(),
+          workflow_name: schedWorkflow,
+          cron_expression: effectiveCron,
+          inputs: finalInputs,
+          enabled: editingSchedule.enabled,
+        });
+        onUpdated?.(updated);
+      } else {
+        const created = await createSchedule({
+          name: schedName.trim(),
+          workflow_name: schedWorkflow,
+          cron_expression: effectiveCron,
+          inputs: finalInputs,
+        });
+        onCreated?.(created);
+      }
       onClose();
     } catch (err: any) {
-      setModalError(err?.message || 'Failed to create schedule');
+      setModalError(err?.message || (editingSchedule ? 'Failed to update schedule' : 'Failed to create schedule'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <AccessibleModal isOpen={isOpen} onClose={onClose} ariaLabel="Schedule Workflow">
+    <AccessibleModal
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel={isEditing ? 'Edit Schedule' : 'Schedule Workflow'}
+    >
       <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[90vh]">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 shrink-0">
@@ -267,7 +313,9 @@ const ScheduleModalContent: React.FC<ScheduleModalProps> = ({
               <Calendar className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-white">Schedule Workflow</h3>
+              <h3 className="text-lg font-bold text-white">
+                {isEditing ? 'Edit Schedule' : 'Schedule Workflow'}
+              </h3>
               <p className="text-xs text-slate-400">
                 Runs in{' '}
                 <span className="uppercase text-sky-400 font-mono">{activeEnvironment}</span>
@@ -560,7 +608,13 @@ const ScheduleModalContent: React.FC<ScheduleModalProps> = ({
               disabled={submitting || cronValidation?.valid === false || !schedWorkflow}
               className="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm disabled:opacity-50 transition-all"
             >
-              {submitting ? 'Creating Schedule...' : 'Create Schedule'}
+              {submitting
+                ? isEditing
+                  ? 'Saving Changes...'
+                  : 'Creating Schedule...'
+                : isEditing
+                ? 'Save Changes'
+                : 'Create Schedule'}
             </button>
           </div>
         </form>
