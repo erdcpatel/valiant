@@ -389,9 +389,33 @@ export async function createSchedule(data: {
   return json.data;
 }
 
+export async function updateSchedule(
+  scheduleId: string,
+  data: {
+    name?: string;
+    workflow_name?: string;
+    cron_expression?: string;
+    inputs?: Record<string, any>;
+    enabled?: boolean;
+  }
+): Promise<ScheduleConfig> {
+  const res = await fetch(`${API_BASE}/schedules/${encodeURIComponent(scheduleId)}`, {
+    method: 'PUT',
+    headers: getEnvHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Failed to update schedule' }));
+    throw new Error(err.detail || 'Failed to update schedule');
+  }
+  const json = await res.json();
+  return json.data;
+}
+
 export async function toggleSchedule(scheduleId: string): Promise<ScheduleConfig> {
   const res = await fetch(`${API_BASE}/schedules/${encodeURIComponent(scheduleId)}/toggle`, {
-    method: 'PATCH',
+    method: 'POST',
     headers: getEnvHeaders(),
     credentials: 'include',
   });
@@ -471,8 +495,8 @@ export async function createWebhook(data: {
 }
 
 export async function toggleWebhook(webhookId: string): Promise<WebhookConfig> {
-  const res = await fetch(`${API_BASE}/webhooks/${encodeURIComponent(webhookId)}/toggle`, {
-    method: 'PATCH',
+  const res = await fetch(`${API_BASE}/webhooks/config/${encodeURIComponent(webhookId)}/toggle`, {
+    method: 'POST',
     headers: getEnvHeaders(),
     credentials: 'include',
   });

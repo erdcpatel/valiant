@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCronFromSimpleCadence,
   buildScheduleInitialInputs,
+  parseCronToSimpleCadence,
   sanitizeInputsForSchedule,
   suggestScheduleName,
 } from './scheduleUtils';
@@ -79,5 +80,32 @@ describe('scheduleUtils', () => {
     expect(suggestScheduleName('daily_recon', 'daily')).toBe('Daily — daily_recon');
     expect(suggestScheduleName('daily_recon', 'weekly')).toBe('Weekly — daily_recon');
     expect(suggestScheduleName('daily_recon', 'interval')).toBe('Periodic — daily_recon');
+  });
+
+  it('reverse-parses UTC cron expressions back into simple cadence configs', () => {
+    // Daily 30 3 * * * in IST (-330) -> 09:00 local
+    expect(parseCronToSimpleCadence('30 3 * * *', -330)).toMatchObject({
+      mode: 'daily',
+      timeHHMM: '09:00',
+    });
+
+    // Weekly 30 19 * * 0 in IST (-330) -> 01:00 local Monday (1)
+    expect(parseCronToSimpleCadence('30 19 * * 0', -330)).toMatchObject({
+      mode: 'weekly',
+      timeHHMM: '01:00',
+      weekdays: [1],
+    });
+
+    // Interval preset
+    expect(parseCronToSimpleCadence('*/15 * * * *', 0)).toMatchObject({
+      mode: 'interval',
+      intervalCron: '*/15 * * * *',
+    });
+
+    // Complex cron falls back to custom
+    expect(parseCronToSimpleCadence('0 9 1 * *', 0)).toMatchObject({
+      mode: 'custom',
+      customCron: '0 9 1 * *',
+    });
   });
 });

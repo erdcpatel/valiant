@@ -15,6 +15,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Pencil,
 } from 'lucide-react';
 import {
   getSchedules,
@@ -33,12 +34,14 @@ interface AutomationPageProps {
   workflows: Record<string, WorkflowSchema>;
   activeEnvironment: string;
   onViewRunDetail?: (runId: string) => void;
+  onRunTriggered?: (runId: string) => void;
 }
 
 export const AutomationPage: React.FC<AutomationPageProps> = ({
   workflows,
   activeEnvironment,
   onViewRunDetail: _onViewRunDetail,
+  onRunTriggered,
 }) => {
   const [subTab, setSubTab] = useState<'schedules' | 'webhooks'>('schedules');
   const [schedules, setSchedules] = useState<ScheduleConfig[]>([]);
@@ -49,6 +52,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
 
   // Modals state
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [editingSchedule, setEditingSchedule] = useState<ScheduleConfig | null>(null);
   const [isWebhookModalOpen, setIsWebhookModalOpen] = useState(false);
 
   // Webhook form state
@@ -133,6 +137,9 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
       setSuccessNotice(`Triggered schedule "${sched.name}"! Run ID: ${res.run_id}`);
       setTimeout(() => setSuccessNotice(null), 4000);
       loadData();
+      if (res.run_id) {
+        onRunTriggered?.(res.run_id);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -293,7 +300,10 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
 
           {subTab === 'schedules' ? (
             <button
-              onClick={() => setIsScheduleModalOpen(true)}
+              onClick={() => {
+                setEditingSchedule(null);
+                setIsScheduleModalOpen(true);
+              }}
               className="flex items-center space-x-2 px-4 py-2 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm shadow-sky-500/20 transition-all whitespace-nowrap shrink-0"
             >
               <Plus className="h-4 w-4 shrink-0" />
@@ -492,7 +502,8 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                           <div className="inline-block px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-amber-300 font-mono whitespace-nowrap">
                             {sched.cron_expression}
                           </div>
-                          {sched.human_description && (
+                          {sched.human_description &&
+                            sched.human_description.trim() !== sched.cron_expression.trim() && (
                             <div className="font-sans text-[11px] text-slate-400 mt-1">
                               {sched.human_description}
                             </div>
@@ -542,6 +553,20 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
                             >
                               <Play className={`h-3 w-3 fill-sky-400 ${isRunning ? 'animate-spin' : ''}`} />
                               <span>Run Now</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isRunning}
+                              onClick={() => {
+                                setEditingSchedule(sched);
+                                setIsScheduleModalOpen(true);
+                              }}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-sky-500/10 transition-colors disabled:opacity-50"
+                              title="Edit Schedule"
+                              aria-label={`Edit schedule ${sched.name}`}
+                            >
+                              <Pencil className="h-4 w-4" />
                             </button>
 
                             <button
@@ -714,14 +739,23 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({
       )}
 
       {/* CREATE SCHEDULE MODAL */}
-      {/* CREATE SCHEDULE MODAL */}
+      {/* CREATE / EDIT SCHEDULE MODAL */}
       <ScheduleModal
         isOpen={isScheduleModalOpen}
-        onClose={() => setIsScheduleModalOpen(false)}
+        onClose={() => {
+          setIsScheduleModalOpen(false);
+          setEditingSchedule(null);
+        }}
         workflows={workflows}
         activeEnvironment={activeEnvironment}
+        editingSchedule={editingSchedule}
         onCreated={(created) => {
           setSuccessNotice(`Scheduled "${created.name}" successfully`);
+          setTimeout(() => setSuccessNotice(null), 4000);
+          void loadData();
+        }}
+        onUpdated={(updated) => {
+          setSuccessNotice(`Updated schedule "${updated.name}"`);
           setTimeout(() => setSuccessNotice(null), 4000);
           void loadData();
         }}

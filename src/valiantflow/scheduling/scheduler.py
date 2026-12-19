@@ -15,6 +15,7 @@ from ..persistence.database import (
     get_schedule,
     update_schedule_after_run,
     update_schedule,
+    save_initial_run_record,
     save_run_result,
     normalize_environment,
     get_allowed_environment_ids,
@@ -101,7 +102,12 @@ class AsyncScheduler:
             except Exception as env_err:
                 logger.error("Failed to check due schedules for env '%s': %s", env, env_err)
 
-    async def _execute_scheduled_workflow(self, schedule: Dict[str, Any], env: str) -> Optional[str]:
+    async def _execute_scheduled_workflow(
+        self,
+        schedule: Dict[str, Any],
+        env: str,
+        run_in_background: bool = False,
+    ) -> Optional[str]:
         """Instantiate workflow, execute via WorkflowRunner, and persist result."""
         sched_id = schedule["id"]
         sched_name = schedule["name"]
@@ -110,11 +116,22 @@ class AsyncScheduler:
 
         workflow_instance = registry.get_instance(wf_name)
         if not workflow_instance:
+            registry.discover()
+            workflow_instance = registry.get_instance(wf_name)
+        if not workflow_instance:
             logger.warning("Scheduled workflow '%s' not found in registry (schedule: %s)", wf_name, sched_id)
             update_schedule_after_run(sched_id, "unknown", "failed", None, env=env)
             return None
+
+        from ..core.runner import _ACTIVE_RUNNERS
+        from ..api.routers.ws import ws_manager
+
+        async def _on_event(event):
+            await ws_manager.broadcast(runner.run_id, event.model_dump())
+
         runner = WorkflowRunner(
             workflow=workflow_instance,
+            on_event=_on_event,
             environment=env,
             profile=env,
             stop_on_failure=True
@@ -123,23 +140,73 @@ class AsyncScheduler:
         triggered_by = f"cron: {sched_name}"
         logger.info("Triggering scheduled run %s for '%s' in %s", runner.run_id, wf_name, env)
 
-        try:
-            result = await runner.run(inputs)
-            save_run_result(result, inputs, triggered_by=triggered_by, env=env)
-            status = "completed" if result.success else "failed"
-            update_schedule_after_run(sched_id, runner.run_id, status, None, env=env)
-            return runner.run_id
-        except Exception as e:
-            logger.error("Execution error in scheduled run %s: %s", runner.run_id, e, exc_info=True)
-            update_schedule_after_run(sched_id, runner.run_id, "failed", None, env=env)
+        initial_steps = []
+        for cfg, _ in workflow_instance.get_steps():
+            initial_steps.append({
+                "name": cfg.name,
+                "order": cfg.order,
+                "tags": cfg.tags,
+                "parallel_group": cfg.parallel_group,
+                "requires": list(cfg.requires),
+                "condition": cfg.condition,
+                "status": "pending",
+                "requires_approval": getattr(cfg, "requires_approval", False),
+                "approval_prompt": getattr(cfg, "approval_prompt", None),
+                "success": False,
+                "reused": False,
+                "skipped": False,
+                "time_taken": 0.0,
+                "message": "Approval required before execution" if getattr(cfg, "requires_approval", False) else "Waiting in queue",
+            })
+        runner.initial_steps = initial_steps
+        save_initial_run_record(
+            run_id=runner.run_id,
+            workflow_name=wf_name,
+            inputs=inputs,
+            triggered_by=triggered_by,
+            initial_steps=initial_steps,
+            env=env,
+            profile=env,
+        )
+        _ACTIVE_RUNNERS[runner.run_id] = runner
+
+        async def _run_and_finalize() -> Optional[str]:
+            try:
+                result = await runner.run(inputs)
+                save_run_result(result, inputs, triggered_by=triggered_by, env=env)
+                status = "completed" if result.success else "failed"
+                update_schedule_after_run(sched_id, runner.run_id, status, None, env=env)
+                return runner.run_id
+            except Exception as e:
+                logger.error("Execution error in scheduled run %s: %s", runner.run_id, e, exc_info=True)
+                update_schedule_after_run(sched_id, runner.run_id, "failed", None, env=env)
+                return runner.run_id
+            finally:
+                _ACTIVE_RUNNERS.pop(runner.run_id, None)
+
+        if run_in_background:
+            task = asyncio.create_task(_run_and_finalize())
+            self._active_run_tasks.add(task)
+            task.add_done_callback(self._active_run_tasks.discard)
             return runner.run_id
 
-    async def trigger_now(self, schedule_id: str, env: str = "dev") -> Optional[str]:
+        return await _run_and_finalize()
+
+    async def trigger_now(
+        self,
+        schedule_id: str,
+        env: str = "dev",
+        run_in_background: bool = False,
+    ) -> Optional[str]:
         """Manually trigger a schedule immediately out-of-band."""
         sched = get_schedule(schedule_id, env=env)
         if not sched:
             return None
-        return await self._execute_scheduled_workflow(sched, env=env)
+        return await self._execute_scheduled_workflow(
+            sched,
+            env=env,
+            run_in_background=run_in_background,
+        )
 
 
 # Global singleton scheduler instance

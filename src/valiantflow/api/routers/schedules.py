@@ -142,6 +142,8 @@ def update_existing_schedule(
         update_dict["name"] = payload.name
     if payload.workflow_name is not None:
         if not registry.get(payload.workflow_name):
+            registry.discover()
+        if not registry.get(payload.workflow_name):
             raise HTTPException(status_code=400, detail=f"Workflow '{payload.workflow_name}' not found")
         update_dict["workflow_name"] = payload.workflow_name
     if payload.inputs is not None:
@@ -210,7 +212,7 @@ async def run_schedule_now(
     if not existing:
         raise HTTPException(status_code=404, detail="Schedule not found")
 
-    run_id = await scheduler.trigger_now(schedule_id, env=target_env)
+    run_id = await scheduler.trigger_now(schedule_id, env=target_env, run_in_background=True)
     if not run_id:
         raise HTTPException(status_code=500, detail="Failed to trigger scheduled run")
 
