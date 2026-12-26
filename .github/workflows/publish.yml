@@ -24,10 +24,23 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Verify release tag
         if: github.event_name == 'push'
-        env:
-          PYTHONPATH: src
         run: |
-          python -c 'import os; from valiantflow import __version__; tag = os.environ["GITHUB_REF_NAME"]; assert tag == f"v{__version__}", f"Expected tag v{__version__}, got {tag}"'
+          python -c '
+          import ast, os, pathlib, tomllib
+          tag = os.environ["GITHUB_REF_NAME"]
+          pkg_ver = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+          tree = ast.parse(pathlib.Path("src/valiantflow/__init__.py").read_text(encoding="utf-8"))
+          init_ver = next(
+              n.value.value
+              for n in tree.body
+              if isinstance(n, ast.Assign)
+              and any(isinstance(t, ast.Name) and t.id == "__version__" for t in n.targets)
+              and isinstance(n.value, ast.Constant)
+          )
+          assert pkg_ver == init_ver, f"Version mismatch: pyproject.toml={pkg_ver}, __init__.py={init_ver}"
+          assert tag == f"v{pkg_ver}", f"Expected tag v{pkg_ver}, got {tag}"
+          print(f"Release tag verified: {tag}")
+          '
       - name: Build frontend
         working-directory: frontend
         run: |
