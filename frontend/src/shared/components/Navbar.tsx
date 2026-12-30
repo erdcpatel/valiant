@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { PlayCircle, History, Layers, Zap, Terminal, User, ShieldCheck, Clock, KeyRound, SlidersHorizontal, MoreHorizontal } from 'lucide-react';
+import { PlayCircle, History, Layers, Terminal, User, ShieldCheck, Clock, KeyRound, SlidersHorizontal, MoreHorizontal, Download } from 'lucide-react';
 import { UserProfile, EnvironmentInfo } from '../../types';
 import { EnvironmentSelector } from './EnvironmentSelector';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
 
 interface NavbarProps {
   currentTab: 'workflows' | 'live' | 'history' | 'automation';
@@ -29,7 +34,38 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectEnvironment,
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const moreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const isStandalone =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(display-mode: standalone)').matches ||
+        (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
+    if (isStandalone) return;
+
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const handleInstalled = () => setInstallPrompt(null);
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setInstallPrompt(null);
+    }
+  };
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -57,9 +93,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           className="flex items-center space-x-3 shrink-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-xl"
           onClick={() => onSelectTab('workflows')}
         >
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-sky-600 via-indigo-600 to-cyan-400 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
-            <Zap className="h-5 w-5 text-white fill-white" />
-          </div>
+          <img
+            src="/favicon.svg"
+            alt="ValiantFlow"
+            className="h-9 w-9 rounded-xl shadow-lg shadow-sky-500/15 shrink-0"
+          />
           <div className="hidden lg:flex items-center whitespace-nowrap">
             <span className="text-xl font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-sky-400 bg-clip-text text-transparent">
               VALIANTFLOW
@@ -171,6 +209,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="hidden 2xl:inline">API Docs</span>
           </a>
 
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              title="Install ValiantFlow as Desktop App"
+              className="hidden lg:flex items-center space-x-1.5 px-2.5 2xl:px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 rounded-lg transition-colors whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden 2xl:inline">Install App</span>
+            </button>
+          )}
+
           {/* Compact Overflow Menu for < lg viewports */}
           <div ref={moreRef} className="relative lg:hidden">
             <button
@@ -211,6 +261,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <Terminal className="h-3.5 w-3.5 text-slate-400" />
                   <span>API Docs</span>
                 </a>
+                {installPrompt && (
+                  <button
+                    type="button"
+                    onClick={handleInstallApp}
+                    className="w-full px-3 py-2 text-left flex items-center space-x-2 text-sky-300 hover:bg-slate-800 border-t border-slate-800 mt-1 pt-2"
+                  >
+                    <Download className="h-3.5 w-3.5 text-sky-400" />
+                    <span>Install App</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
