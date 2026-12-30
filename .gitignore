@@ -38,6 +38,9 @@ __pycache__/
 ui/logs/
 ui/pids/
 valiant*.db
+*.db-shm
+*.db-wal
+.search_index/
 frontend/node_modules/
 frontend/dist/
 .claude/
