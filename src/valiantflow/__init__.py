@@ -4,7 +4,7 @@ ValiantFlow — Developer-first Python Workflow Automation & Orchestration Platf
 from importlib import import_module
 from typing import Any, Dict, Tuple
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .core.models import (
     InputType,
