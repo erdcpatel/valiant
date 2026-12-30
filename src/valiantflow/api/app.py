@@ -2,10 +2,13 @@
 FastAPI application entry point.
 """
 import hmac
+import mimetypes
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List, Optional
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -161,7 +164,15 @@ def create_valiant_app(
             static_root = static_dir.resolve()
             target_file = (static_dir / full_path).resolve()
             if target_file.is_relative_to(static_root) and target_file.exists() and target_file.is_file():
-                return FileResponse(target_file)
+                headers = {}
+                if target_file.name in ("sw.js", "manifest.webmanifest"):
+                    headers["Cache-Control"] = "no-cache"
+                media_type = (
+                    "application/manifest+json"
+                    if target_file.suffix == ".webmanifest"
+                    else None
+                )
+                return FileResponse(target_file, media_type=media_type, headers=headers or None)
             return FileResponse(static_dir / "index.html")
     else:
         @valiant_app.get("/")
