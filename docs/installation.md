@@ -6,7 +6,7 @@ This guide covers standard PyPI installation, building ValiantFlow from source, 
 
 ## Install from PyPI (Recommended)
 
-Requires **Python 3.10+**.
+Requires **Python 3.11+**.
 
 ```bash
 pip install valiantflow
@@ -66,7 +66,7 @@ Clone the repository and install in editable mode:
 git clone https://github.com/erdcpatel/valiant.git
 cd valiant
 
-# Create and activate a virtual environment (Python 3.10+)
+# Create and activate a virtual environment (Python 3.11+)
 python3 -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 

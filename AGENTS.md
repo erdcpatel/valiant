@@ -10,7 +10,7 @@ This document serves as the master source of truth for all AI agents (Antigravit
 
 ### Core Technologies
 - **Backend**:
-  - Python >= 3.10 (standardized on 3.11+)
+  - Python >= 3.11 (standardized on 3.11+)
   - **Frameworks**: FastAPI (async REST & WebSockets), Typer & Rich (terminal CLI), Pydantic v2 (models & schema validation), SQLAlchemy 2.0 (persistence & query engine)
   - **Package Management**: Setuptools / pip (`pyproject.toml`)
 - **Frontend**:
