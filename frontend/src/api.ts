@@ -424,7 +424,13 @@ export async function toggleSchedule(scheduleId: string): Promise<ScheduleConfig
   return json.data;
 }
 
-export async function runScheduleNow(scheduleId: string): Promise<{ run_id: string; status: string }> {
+export async function runScheduleNow(scheduleId: string): Promise<{
+  success: boolean;
+  run_id: string;
+  message?: string;
+  environment?: string;
+  status?: string;
+}> {
   const res = await fetch(`${API_BASE}/schedules/${encodeURIComponent(scheduleId)}/run`, {
     method: 'POST',
     headers: getEnvHeaders(),
@@ -435,7 +441,7 @@ export async function runScheduleNow(scheduleId: string): Promise<{ run_id: stri
     throw new Error(err.detail || 'Failed to trigger schedule');
   }
   const json = await res.json();
-  return json.data;
+  return json.data ?? json;
 }
 
 export async function deleteSchedule(scheduleId: string): Promise<void> {
@@ -505,8 +511,14 @@ export async function toggleWebhook(webhookId: string): Promise<WebhookConfig> {
   return json.data;
 }
 
-export async function testWebhookPing(webhookId: string): Promise<{ run_id: string; status: string }> {
-  const res = await fetch(`${API_BASE}/webhooks/${encodeURIComponent(webhookId)}/test`, {
+export async function testWebhookPing(webhookId: string): Promise<{
+  success: boolean;
+  run_id: string;
+  message?: string;
+  environment?: string;
+  status?: string;
+}> {
+  const res = await fetch(`${API_BASE}/webhooks/config/${encodeURIComponent(webhookId)}/test`, {
     method: 'POST',
     headers: getEnvHeaders(),
     credentials: 'include',
@@ -516,11 +528,11 @@ export async function testWebhookPing(webhookId: string): Promise<{ run_id: stri
     throw new Error(err.detail || 'Failed to test webhook');
   }
   const json = await res.json();
-  return json.data;
+  return json.data ?? json;
 }
 
 export async function deleteWebhook(webhookId: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/webhooks/${encodeURIComponent(webhookId)}`, {
+  const res = await fetch(`${API_BASE}/webhooks/config/${encodeURIComponent(webhookId)}`, {
     method: 'DELETE',
     headers: getEnvHeaders(),
     credentials: 'include',
