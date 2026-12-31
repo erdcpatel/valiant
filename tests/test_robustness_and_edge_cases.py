@@ -234,7 +234,6 @@ def test_sqlite_wal_mode_and_concurrency_settings():
 def test_path_traversal_sanitization_for_logs_and_tabular():
     """Verify log and tabular artifact paths neutralize directory traversal segments."""
     import os
-    from pathlib import Path
     from valiantflow.core.logging import RunLogManager, LOGS_BASE_DIR
     from valiantflow.reporting.tabular import get_tabular_artifact_path, ARTIFACT_BASE_DIR
 
@@ -281,7 +280,6 @@ def test_prod_guardrail_enforces_auth_and_confirmation():
 
 def test_valiant_home_defaults_db_to_dot_valiant_and_supports_override(tmp_path, monkeypatch):
     """Verify DB defaults to .valiant/valiant_{env}.db and VALIANT_HOME redirects runtime paths."""
-    from pathlib import Path
     from valiantflow.core.config_store import ConfigStore
     from valiantflow.core.logging import get_log_path
     from valiantflow.persistence.database import get_db_path

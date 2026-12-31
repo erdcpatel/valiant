@@ -392,8 +392,6 @@ async def test_integration_goto_and_check_local_http_server(tmp_path):
     )
     (tmp_path / "sample.txt").write_text("log line 1\nlog line 2\n", encoding="utf-8")
 
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(tmp_path))
-
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, format, *args):
             pass

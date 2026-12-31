@@ -71,7 +71,6 @@ jobs:
           retention-days: 7
 
   publish-testpypi:
-    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -92,7 +91,7 @@ jobs:
 
   publish-pypi:
     if: github.event_name == 'push'
-    needs: build
+    needs: [build, publish-testpypi]
     runs-on: ubuntu-latest
     environment:
       name: pypi

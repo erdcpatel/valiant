@@ -190,7 +190,7 @@ class DemoWorkflow(Workflow):
     )
     def send_email_notification(self, context):
         user_name = context.get("user_name")
-        summary = context.get("summary", {})
+        _summary = context.get("summary", {})
         time.sleep(0.2)
         res = self.success(f"Audit email dispatched to {user_name} (Status: Delivered)")
         res.add_metric("email_delivered", True)

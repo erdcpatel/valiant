@@ -111,7 +111,7 @@ def init_db(env: Optional[str] = None):
 @contextmanager
 def get_session(env: str = "dev"):
     """Context manager for safe database session lifecycle targeting a specific environment."""
-    eng = get_engine(env)
+    _eng = get_engine(env)
     sm = _SESSION_MAKERS[normalize_environment(env)]
     session: Session = sm()
     try:
@@ -521,8 +521,8 @@ def get_due_schedules(env: str = "dev", now_iso: Optional[str] = None) -> List[D
     now_iso = now_iso or datetime.now(timezone.utc).isoformat()
     with get_session(env) as session:
         records = session.query(ScheduleRecord).filter(
-            ScheduleRecord.enabled == True,
-            ScheduleRecord.next_run_at != None,
+            ScheduleRecord.enabled.is_(True),
+            ScheduleRecord.next_run_at.is_not(None),
             ScheduleRecord.next_run_at <= now_iso
         ).all()
         return [r.to_dict() for r in records]

@@ -9,7 +9,7 @@ git clone https://github.com/erdcpatel/valiant.git
 cd valiant
 python3 -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+python -m pip install -e ".[dev]"
 playwright install chromium
 
 cd frontend && npm ci && cd ..
@@ -29,10 +29,15 @@ cd frontend && npm ci && cd ..
    ```
 4. Run quality gates:
    ```bash
+   ruff check src tests
    pytest tests/ -v
    cd frontend && npm run lint && npm test && npm run build
    ```
 5. Open a Pull Request targeting `main` and ensure all CI checks pass.
+
+For package metadata and distribution checks, CI also builds the wheel and source
+archive and validates them with Twine. See the [installation guide](docs/installation.md)
+and [usage guide](docs/usage.md) for user-facing documentation.
 
 ## Reporting Bugs & Requesting Features
 

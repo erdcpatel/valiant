@@ -114,8 +114,8 @@ class InfrastructureDeploymentWorkflow(Workflow):
         tags=["terraform", "security"]
     )
     def synthesize_plan(self, context: WorkflowContext) -> StepResult:
-        cloud = context.get("target_cloud")
-        cost = context.get("estimated_monthly_cost_usd")
+        _cloud = context.get("target_cloud")
+        _cost = context.get("estimated_monthly_cost_usd")
 
         # Simulate plan generation
         plan_summary = {
@@ -131,7 +131,7 @@ class InfrastructureDeploymentWorkflow(Workflow):
         context.set("terraform_plan_summary", plan_summary)
 
         return self.success(
-            message=f"Plan generated: +14 to add, ~2 to change, 0 to destroy. Security Score: 98.5%",
+            message="Plan generated: +14 to add, ~2 to change, 0 to destroy. Security Score: 98.5%",
             data=plan_summary
         )
 
@@ -145,7 +145,7 @@ class InfrastructureDeploymentWorkflow(Workflow):
         tags=["provisioning", "cloud", "approval-required"]
     )
     def provision_infrastructure(self, context: WorkflowContext) -> StepResult:
-        plan_id = context.get("terraform_plan_id")
+        _plan_id = context.get("terraform_plan_id")
         cloud = context.get("target_cloud")
 
         context.set("cluster_endpoint", f"https://k8s.{cloud}.valiant-cloud.net")
