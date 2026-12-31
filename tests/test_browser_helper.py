@@ -269,7 +269,7 @@ async def test_wait_and_download_saves_to_default_artifacts_dir(tmp_path, monkey
     page, _, _ = _make_mock_page()
 
     async def fake_save_as(dest: str):
-        Path(dest).write_text("col1,col2\n1,2\n", encoding="utf-8")
+        Path(dest).write_bytes(b"col1,col2\n1,2\n")
 
     mock_download = MagicMock()
     mock_download.suggested_filename = "daily_report.csv"
