@@ -9,14 +9,13 @@ description = "Developer-first Python Workflow Automation & Orchestration Platfo
 readme = "README.md"
 authors = [{ name = "ValiantFlow Team" }]
 license = { text = "MIT" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 keywords = ["workflow", "orchestration", "fastapi", "react", "automation", "polars", "devops"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -45,11 +44,18 @@ dependencies = [
 docs = [
     "zensical==0.0.67",
 ]
+dev = [
+    "pytest>=8.0",
+    "httpx>=0.27",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
 
 [project.urls]
 Homepage = "https://github.com/erdcpatel/valiant"
 Documentation = "https://erdcpatel.github.io/valiant/"
 Repository = "https://github.com/erdcpatel/valiant.git"
+Changelog = "https://github.com/erdcpatel/valiant/releases"
 Issues = "https://github.com/erdcpatel/valiant/issues"
 
 [project.scripts]
@@ -66,3 +72,12 @@ include = ["valiantflow*"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
