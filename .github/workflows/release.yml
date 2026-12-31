@@ -71,6 +71,7 @@ jobs:
           retention-days: 7
 
   publish-testpypi:
+    if: github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -89,9 +90,33 @@ jobs:
         with:
           repository-url: https://test.pypi.org/legacy/
 
+  smoke-test-testpypi:
+    if: >-
+      always() &&
+      needs.build.result == 'success' &&
+      (github.event_name == 'push' || needs.publish-testpypi.result == 'success')
+    needs: [build, publish-testpypi]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install release from TestPyPI
+        run: |
+          version="$(python -c 'import pathlib, tomllib; print(tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"])')"
+          python -m venv /tmp/valiantflow-testpypi-smoke
+          /tmp/valiantflow-testpypi-smoke/bin/python -m pip install \
+            --index-url https://test.pypi.org/simple/ \
+            --extra-index-url https://pypi.org/simple/ \
+            "valiantflow==${version}"
+          cd /tmp
+          /tmp/valiantflow-testpypi-smoke/bin/python -c "import valiantflow; assert valiantflow.__version__ == '${version}', valiantflow.__version__; print('TestPyPI install OK:', valiantflow.__version__)"
+          /tmp/valiantflow-testpypi-smoke/bin/valiant --help > /dev/null
+
   publish-pypi:
     if: github.event_name == 'push'
-    needs: [build, publish-testpypi]
+    needs: [build, smoke-test-testpypi]
     runs-on: ubuntu-latest
     environment:
       name: pypi
