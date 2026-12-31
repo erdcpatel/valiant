@@ -98,18 +98,20 @@ jobs:
     needs: [build, publish-testpypi]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - name: Install release from TestPyPI
         run: |
           version="$(python -c 'import pathlib, tomllib; print(tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"])')"
+          python -c 'import pathlib, tomllib; pathlib.Path("/tmp/vf-deps.txt").write_text("\n".join(tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]) + "\n", encoding="utf-8")'
           python -m venv /tmp/valiantflow-testpypi-smoke
           /tmp/valiantflow-testpypi-smoke/bin/python -m pip install \
             --index-url https://test.pypi.org/simple/ \
-            --extra-index-url https://pypi.org/simple/ \
+            --no-deps \
             "valiantflow==${version}"
+          /tmp/valiantflow-testpypi-smoke/bin/python -m pip install -r /tmp/vf-deps.txt
           cd /tmp
           /tmp/valiantflow-testpypi-smoke/bin/python -c "import valiantflow; assert valiantflow.__version__ == '${version}', valiantflow.__version__; print('TestPyPI install OK:', valiantflow.__version__)"
           /tmp/valiantflow-testpypi-smoke/bin/valiant --help > /dev/null
