@@ -117,7 +117,11 @@ jobs:
           /tmp/valiantflow-testpypi-smoke/bin/valiant --help > /dev/null
 
   publish-pypi:
-    if: github.event_name == 'push'
+    if: >-
+      always() &&
+      github.event_name == 'push' &&
+      needs.build.result == 'success' &&
+      needs.smoke-test-testpypi.result == 'success'
     needs: [build, smoke-test-testpypi]
     runs-on: ubuntu-latest
     environment:
