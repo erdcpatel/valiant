@@ -134,8 +134,8 @@ def generate_run_html_report(run_data: Dict[str, Any], env: str = "dev") -> str:
             s_logs = s.get("logs") or []
             if s_logs:
                 step_log_lines.append(f"--- [Step: {s_name}] ---")
-                for l in s_logs:
-                    step_log_lines.append(f"  {l}")
+                for log_line in s_logs:
+                    step_log_lines.append(f"  {log_line}")
         if step_log_lines:
             disk_logs = "\n".join(step_log_lines)
         else:

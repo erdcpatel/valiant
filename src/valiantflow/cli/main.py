@@ -941,7 +941,7 @@ def view_run_logs_cmd(
 
     if not log_path.exists():
         console.print(f"[yellow]Log file not found at: {log_path.resolve()}[/yellow]")
-        console.print(f"[dim]Checking SQLite database for execution logs...[/dim]")
+        console.print("[dim]Checking SQLite database for execution logs...[/dim]")
         from ..persistence.database import get_run_by_id
         run_data = get_run_by_id(run_id, env=target_env)
         if not run_data:

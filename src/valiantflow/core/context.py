@@ -440,7 +440,7 @@ class WorkflowContext:
 
         while (time.time() - start_time) < timeout:
             if self._runner and getattr(self._runner, "cancelled", False):
-                self.log(f"⚠ Polling aborted: Run cancelled by operator", step_name=step_name)
+                self.log("⚠ Polling aborted: Run cancelled by operator", step_name=step_name)
                 return False, "Cancelled"
 
             attempt += 1
@@ -490,7 +490,7 @@ class WorkflowContext:
             sleep_slices = max(1, int(interval))
             for _ in range(sleep_slices):
                 if self._runner and getattr(self._runner, "cancelled", False):
-                    self.log(f"⚠ Polling aborted: Run cancelled by operator", step_name=step_name)
+                    self.log("⚠ Polling aborted: Run cancelled by operator", step_name=step_name)
                     return False, "Cancelled"
                 await asyncio.sleep(1.0)
 

@@ -4,7 +4,8 @@ Developer-first Python workflow automation and orchestration with a FastAPI engi
 
 [![PyPI version](https://img.shields.io/pypi/v/valiantflow.svg)](https://pypi.org/project/valiantflow/)
 [![Python versions](https://img.shields.io/pypi/pyversions/valiantflow.svg)](https://pypi.org/project/valiantflow/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://pypi.org/project/valiantflow/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/erdcpatel/valiant/blob/main/LICENSE)
+[![CI](https://github.com/erdcpatel/valiant/actions/workflows/ci.yml/badge.svg)](https://github.com/erdcpatel/valiant/actions/workflows/ci.yml)
 
 ---
 
