@@ -1,0 +1,7 @@
+# Default owner for all changes
+* @erdcpatel
+
+# Packaging, CI/CD, and release workflows
+/pyproject.toml @erdcpatel
+/.github/ @erdcpatel
+/scripts/ @erdcpatel

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://erdcpatel.github.io/valiant/
+    about: Setup, authoring, API, and operations guides
+  - name: Security Vulnerability
+    url: https://github.com/erdcpatel/valiant/security/advisories/new
+    about: Privately report a security vulnerability
