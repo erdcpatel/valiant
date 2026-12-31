@@ -42,7 +42,7 @@ dependencies = [
 
 [project.optional-dependencies]
 docs = [
-    "zensical==0.0.67",
+    "zensical==0.1.8",
 ]
 dev = [
     "pytest>=8.0",
